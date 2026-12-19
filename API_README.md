@@ -1,4 +1,4 @@
-# lpserver
+# lpservice
 
 LuoPulse 基于 OpenList 的文件下载直链与 SHA256 校验 API。
 
@@ -176,7 +176,7 @@ Content-Type: application/json
 
 ## API 说明
 
-端点: https://lpserver.thirhythm.top
+端点: https://lpservice.thirhythm.top
 
 ### 获取模块文件下载链接
 
@@ -311,7 +311,7 @@ SHA256_CONCURRENCY=2
 
 - 首次请求需要计算全部未缓存文件，大文件可能耗时较长。
 - 服务已关闭 Node 的请求超时；Nginx 示例配置将读写超时设为 1800 秒。如果文件特别大，可继续调大。
-- 缓存目录必须可写；systemd 配置假设为 `/opt/lpserver/data`。
+- 缓存目录必须可写；systemd 配置假设为 `/opt/lpservice/data`。
 - 本地计算要求运行服务的用户对 `/home/user000/openlist` 有读权限。
 
 ## 下载链接说明
@@ -325,7 +325,7 @@ SHA256_CONCURRENCY=2
 
 以下步骤假设：
 
-- 项目部署在 `/opt/lpserver`
+- 项目部署在 `/opt/lpservice`
 - 服务用户为 `user000`
 - Node 位于 `/usr/bin/node`
 - OpenList 与本服务在同一台服务器
@@ -335,11 +335,11 @@ SHA256_CONCURRENCY=2
 ### 1. 构建
 
 ```bash
-cd /opt/lpserver
+cd /opt/lpservice
 npm ci
 npm run build
 mkdir -p data
-chown -R user000:user000 /opt/lpserver
+chown -R user000:user000 /opt/lpservice
 ```
 
 确认 `user000` 能读取 OpenList 文件：
@@ -350,33 +350,33 @@ sudo -u user000 test -r /home/user000/openlist/SongPackages/Sympathy && echo rea
 
 ### 2. 配置
 
-编辑 `/opt/lpserver/.env`，填写 OpenList 密码或 Token，并按需设置 `OPENLIST_PUBLIC_URL`。
+编辑 `/opt/lpservice/.env`，填写 OpenList 密码或 Token，并按需设置 `OPENLIST_PUBLIC_URL`。
 
 建议收紧配置文件权限：
 
 ```bash
-chmod 600 /opt/lpserver/.env
+chmod 600 /opt/lpservice/.env
 ```
 
 ### 3. systemd
 
 ```bash
-cp deploy/lpserver.service /etc/systemd/system/lpserver.service
+cp deploy/lpservice.service /etc/systemd/system/lpservice.service
 systemctl daemon-reload
-systemctl enable --now lpserver
-systemctl status lpserver
+systemctl enable --now lpservice
+systemctl status lpservice
 ```
 
 查看日志：
 
 ```bash
-journalctl -u lpserver -f
+journalctl -u lpservice -f
 ```
 
 ### 4. Nginx
 
 ```bash
-cp deploy/nginx-lpserver.conf /etc/nginx/conf.d/lpserver.conf
+cp deploy/nginx-lpservice.conf /etc/nginx/conf.d/lpservice.conf
 nginx -t
 systemctl reload nginx
 ```
@@ -434,7 +434,7 @@ npm -v
 which node
 ```
 
-5. 如果 `which node` 不是 `/usr/bin/node`，把 `deploy/lpserver.service` 中的 `ExecStart` 改成实际路径。
+5. 如果 `which node` 不是 `/usr/bin/node`，把 `deploy/lpservice.service` 中的 `ExecStart` 改成实际路径。
 6. 之后按上一节完成构建与 systemd 配置。
 
 不建议用 nvm 安装后再配 systemd：nvm 的 Node 只对当前 shell 生效，systemd 默认找不到。若坚持使用 nvm，需要在 unit 中写 Node 的绝对路径并显式设置环境变量。
@@ -448,13 +448,13 @@ which node
 - 启动命令示例：`npm ci && npm run build && node dist/index.js`
 - 需要把 `/home/user000/openlist` 挂载进容器，并把 `OPENLIST_LOCAL_ROOT` 改成容器内路径。
 - 容器内的 `127.0.0.1` 不是宿主机，`OPENLIST_BASE_URL` 必须改成容器可访问的地址，例如同一 Docker 网络中的 OpenList 服务名，或 `host.docker.internal`（需配置 host-gateway）。
-- 该方式不使用 systemd，由 1Panel 管理容器，`deploy/lpserver.service` 不再适用。
+- 该方式不使用 systemd，由 1Panel 管理容器，`deploy/lpservice.service` 不再适用。
 
 本项目推荐方式一：SHA256 本地兜底需要直接读取宿主机文件，OpenList 通过 `127.0.0.1:5244` 访问也最省事。
 
 #### 在 1Panel 中配置反向代理
 
-1Panel 的 OpenResty 配置由面板统一管理。不要把 `deploy/nginx-lpserver.conf` 直接复制到 `/etc/nginx/conf.d/`，该目录可能不在 1Panel OpenResty 的 include 路径中。
+1Panel 的 OpenResty 配置由面板统一管理。不要把 `deploy/nginx-lpservice.conf` 直接复制到 `/etc/nginx/conf.d/`，该目录可能不在 1Panel OpenResty 的 include 路径中。
 
 推荐步骤：
 
@@ -465,9 +465,9 @@ which node
 
 说明：
 
-- 通过 IP 访问出现 OpenResty 的 404，通常是没有匹配到站点（`server_name` 不匹配），不是 lpserver 返回的。
+- 通过 IP 访问出现 OpenResty 的 404，通常是没有匹配到站点（`server_name` 不匹配），不是 lpservice 返回的。
 - 如果使用域名，可以用 `curl -H "Host: 你的域名" http://服务器IP/healthz` 测试。
-- 如果改成反向代理后出现 502，说明 OpenResty 无法访问 `127.0.0.1:3000`。确认 lpserver 正在监听，并检查 OpenResty 是否为容器网络；容器内访问宿主机可用 `host.docker.internal` 或宿主机网关地址。
+- 如果改成反向代理后出现 502，说明 OpenResty 无法访问 `127.0.0.1:3000`。确认 lpservice 正在监听，并检查 OpenResty 是否为容器网络；容器内访问宿主机可用 `host.docker.internal` 或宿主机网关地址。
 - 反向代理的超时时间需要在 1Panel 站点配置中调大，否则首次 SHA256 计算可能被截断。
 
 ## 运维
@@ -478,7 +478,7 @@ which node
 2. 重启服务：
 
 ```bash
-systemctl restart lpserver
+systemctl restart lpservice
 ```
 
 3. 通知所有客户端更新 Key。
@@ -486,9 +486,9 @@ systemctl restart lpserver
 ### 清空 SHA256 缓存
 
 ```bash
-systemctl stop lpserver
-rm -f /opt/lpserver/data/hash-cache.json
-systemctl start lpserver
+systemctl stop lpservice
+rm -f /opt/lpservice/data/hash-cache.json
+systemctl start lpservice
 ```
 
 下次请求会重新计算并生成缓存。也可以在服务运行时只删除单个条目，但需要先停止服务避免覆盖。
@@ -496,10 +496,10 @@ systemctl start lpserver
 ### 更新代码
 
 ```bash
-cd /opt/lpserver
+cd /opt/lpservice
 npm ci
 npm run build
-systemctl restart lpserver
+systemctl restart lpservice
 ```
 
 ## 新增模块
@@ -518,7 +518,7 @@ export const MODULES = {
 
 ```bash
 npm run build
-systemctl restart lpserver
+systemctl restart lpservice
 ```
 
 之后即可调用：
@@ -616,7 +616,7 @@ sudo -u user000 ls -l /home/user000/openlist/SongPackages/Sympathy
 说明 `.env` 中的 `API_KEY` 为空、仍是 `.env.example` 的占位符 `replace-with-64-hex-chars`，或长度不足 32 字符。
 
 ```bash
-cd /opt/lpserver
+cd /opt/lpservice
 KEY=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
 sed -i "s|^API_KEY=.*|API_KEY=$KEY|" .env
 grep '^API_KEY=' .env | awk -F= '{print "API_KEY length:", length($2)}'

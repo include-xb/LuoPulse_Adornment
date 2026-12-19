@@ -12,7 +12,7 @@ const LOCAL_MANIFEST_FILE: String = "resource_manifest.json"
 const LOCAL_MANIFEST_VERSION: int = 1
 
 ## 资源服务 (见 API_README.md)
-const API_BASE_URL: String = "https://lpserver.thirhythm.top"
+const API_BASE_URL: String = "https://lpservice.thirhythm.top"
 const SONG_PACKAGE_MODULE: String = "sympathy"
 
 ## 本地 API Key 脚本 (加 .gitignore, 从 ApiKey.gd 复制后填写)
