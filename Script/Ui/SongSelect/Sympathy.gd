@@ -224,8 +224,9 @@ func update_crystal_num() -> void:
 
 
 ## 当前歌曲是否未解锁
+## INFO: 按歌曲稳定 ID 判定, 不再把"已解锁数量"当边界 —— 前面插入/删除歌曲也不会错位
 func if_locked() -> bool:
-	return Global.current_song_index + 1 > Global.main_line_unlocked
+	return Global.is_sympath_song_locked(Global.current_song_index)
 
 
 ## 更新解锁按钮文本
@@ -248,9 +249,10 @@ func update_if_locked() -> void:
 ## 解锁
 ## INFO: 解锁后必须重跑 update_if_locked(), 不能只手工把 start 打开 ——
 ##       否则笔记 / 选项两个按钮会一直留在禁用状态
-## INFO: 每解锁一首歌顺次解锁一块故事碎片; 两者共用一次写盘
+## INFO: 解锁记录的是当前歌曲的稳定 ID (Global.unlock_sympath_song),
+##       每解锁一首歌顺次解锁一块故事碎片; 两者共用一次写盘
 func unlock() -> void:
-	Global.main_line_unlocked += 1
+	Global.unlock_sympath_song(Global.current_song_index)
 	var fragment_notice: String = Global.unlock_next_story_fragment()
 	Global.save_user_data()
 	update_if_locked()
@@ -272,8 +274,9 @@ func _format_chapter(chapter_number: int) -> String:
 ## 刷新历史最高准度显示
 ## INFO: 数据来自 Global.song_max_accuracy —— 结算页写入后, 每次切歌 / 重新进入本场景
 ##       都会走一次 load_song_info(), 所以这里总是显示最新记录
-func _update_max_acc(song_title: String) -> void:
-	var best_accuracy: float = Global.get_song_max_accuracy(song_title)
+## @param song_id: 歌曲稳定 ID (不再是曲名)
+func _update_max_acc(song_id: String) -> void:
+	var best_accuracy: float = Global.get_song_max_accuracy(song_id)
 	if best_accuracy < 0.0:
 		max_acc.text = "无记录"
 		return
@@ -313,8 +316,8 @@ func load_song_info() -> void:
 	var chapter_number: int = int(general.get("Chapter", 0))
 	chapter.text = _format_chapter(chapter_number) if not is_locked else "Chapter?. ???"
 
-	# 历史最高准度 —— 没有记录时显示"无记录"
-	_update_max_acc(str(general.get("Title", "")))
+	# 历史最高准度 —— 没有记录时显示"无记录" (按 song_id 查, 与曲名显示无关)
+	_update_max_acc(Global.get_song_id_from_general(general, song_package_path))
 
 	# 加载歌曲音频
 	var song_audio_stream: AudioStream = Global._read_audio_from_lpz(song_package_path)
@@ -512,8 +515,8 @@ func _on_unlock_button_pressed() -> void:
 		print("余额不足")
 		Global.display_notice("◇数量不足")
 		return
-	elif Global.current_song_index > Global.main_line_unlocked:
-		# 禁止超前解锁
+	elif not Global.can_unlock_sympath_song(Global.current_song_index):
+		# 禁止超前解锁: 前面的曲目必须全部已解锁
 		print("请先解锁上一关卡")
 		Global.display_notice("请先解锁上一关卡")
 		return

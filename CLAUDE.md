@@ -69,15 +69,21 @@ OS.get_user_data_dir()/
 {
 	"username": "小白",
 	"is_first_open": true,
-	"main_line_unlocked": 1,         // count of unlocked 共鸣 songs
 	"crystal": 100,                  // crystal currency
-	"story_fragments_unlocked": [],  // discovered fragment IDs
+	"unlocked_song_ids": [ "心印" ],  // 已解锁的共鸣曲目 (存稳定 song_id 集合, 不存数量/下标)
+	"unlocked_fragment_ids": [ "prologue" ], // 已解锁的故事碎片 (存稳定 fragment id 集合)
 	"avatar_index": 0,               // 选用的头像序号 (Global.AVATAR_PATHS 的下标)
-	"max_accuracy": {}               // 每首歌的历史最高准度 (键: 歌曲标题, 值: 0 ~ 1)
+	"max_accuracy": {}               // 每首歌的历史最高准度 (键: song_id, 值: 0 ~ 1)
 }
 ```
 
 > 读盘在 `Launch._load_user_data()`, 用的是"默认值字典 + 逐键合并"—— 老存档里缺的键会自动落回默认值, 所以新增字段不需要迁移脚本。写盘在 `Global.save_user_data()`。
+>
+> **解锁 / 身份记录的设计 (重要)**: 持久化状态里**只存稳定 ID 的集合**, 顺序与位置只用于展示 / 发放顺序, 两者严格分开 —— 以后在任意位置插入或删除歌曲 / 资料卡 / 故事碎片, 已有解锁记录都不会错位。
+> - **song_id** (`Global.get_song_id_from_general`): `chart.lp` 的 `General.ID` (推荐, 显式指定的不可变 ID) → 没有时退回 `General.Title` (旧曲包兼容) → 再退回曲包文件名去掉 `<序号>-` 前缀。`Launch._record_sympath_song_ids()` 扫描后填进 `Global.sympath_song_id_list` (与路径列表一一对应)。主线顺序仍按文件名序号前缀排序, 但它**不再参与身份判定**; 解锁 = 把当前曲目的 song_id 写入 `unlocked_song_ids` (`Global.unlock_sympath_song`), 顺序解锁规则由 `Global.can_unlock_sympath_song` 检查"前面全部已解锁"。
+> - **fragment id** (`fragments.json` 数组里的 `id` 字段): 数组顺序 = 解锁顺序 = 笔记页侧栏顺序; 增删碎片只改数组并给新碎片一个全新的 id, 已有 id 永不改变。
+> - **资料卡**: 不单独记录解锁状态 —— 资料卡跟随所属歌曲, 歌曲解锁即可读; 映射表 `cards.json` 按 song_id 指向资料卡文件, 不再用数字序号。
+> - **老存档迁移**: `Launch._load_user_data()` 先 `Global.prepare_user_data_migration()` 暂存旧字段 (`main_line_unlocked` 数量 / `story_fragments_unlocked` 数字编号 / 按曲名记录的 `max_accuracy`), 等 `load_sympathy_song()` 扫描出 song_id 后调用 `Global.finalize_user_data_migration()` 换算成 ID 并写盘; 新存档在这里赠送第一首歌与第一块碎片 (`prologue`) 的初始解锁。若还没有任何曲包则不迁移也不写盘, 留到下次启动。
 
 **config.json** (auto-created with defaults if missing):
 
@@ -221,7 +227,7 @@ A `.lpz` file is a ZIP archive:
 | `cover.png` | Yes      | Album art (.png format)                   |
 | `video.ogv` | No       | Background PV video. If absent, no error. |
 
-> **文件名 / 顺序**: 曲包命名为 `序号-曲包名.lpz` (如 `1-Step-on-your-heart.lpz`)。主线 (Sympathy) 的曲目顺序由 `Launch._record_sympath_song_paths` 扫描后按前缀**数值**升序排列 (`Global.sort_song_package_paths`, 10 排在 9 之后); 没有 `序号-` 前缀的文件排在最后。`Global.main_line_unlocked` 的"前 N 首已解锁"就套在这个顺序上, 所以改序号会直接改变解锁顺序。
+> **文件名 / 顺序**: 曲包命名为 `序号-曲包名.lpz` (如 `1-Step-on-your-heart.lpz`)。主线 (Sympathy) 的曲目顺序由 `Launch._record_sympath_song_paths` 扫描后按前缀**数值**升序排列 (`Global.sort_song_package_paths`, 10 排在 9 之后); 没有 `序号-` 前缀的文件排在最后。序号只决定**展示 / 顺序解锁**的顺序, 不决定身份: 解锁记录按 `song_id` 存 (见 Data Storage 一节), 改序号 / 在前面插入或删除曲目不会让已解锁曲目错位。`chart.lp` 的 `General` 建议新增 `"ID"` 字段作为永久不变的 song_id; 没有该字段的旧曲包用 `Title` 兜底。
 
 **chart.lp structure**:
 
@@ -318,19 +324,21 @@ The "soul" of LuoPulse — a personal narrative about school bullying, broken fa
 
 ```json
 {
-	"1": {
-		"data": { "year": "2022", "month": "9", "day": "1", "week": "星期四", "weather": "晴" },
-		"title": "序曲",
-		"text": "..."
-	},
-	"2": { "data": { ... }, "title": "伊甸园", "text": "..." }
+	"version": 2,
+	"fragments": [
+		{ "id": "prologue", "title": "序曲" },
+		{ "id": "eden", "title": "伊甸园" }
+	],
+	"legacy_id_map": { "1": "prologue", "2": "eden" }
 }
 ```
 
+> 数组顺序 = 解锁顺序 = 笔记页侧栏顺序。`id` 是永久不变的稳定标识 (正文文件 `fragments/fragment_<id>.bbcode`), 增删碎片只改数组顺序/条目并给新碎片**从未用过的新 id**, 不要重新编号已有 id。`legacy_id_map` 仅用于把老存档的 `story_fragments_unlocked` 数字编号迁移成新 id, 迁移稳定后可删除。
+
 **Trigger mechanism**:
 
-- **随曲目解锁**: 在选歌页点「解锁」买下一首歌时, 同时顺次解锁一块故事碎片 (`Global.unlock_next_story_fragment()`) —— 按碎片序号从小到大找下一块未解锁的; 曲目与碎片共用一次 `save_user_data()`。
-- Notification: `Global.display_notice("碎片#N <标题> 已解锁")` (例如 `碎片#2 <伊甸园> 已解锁`), 与「解锁成功」一起弹出; 碎片全部解锁后不再提示。
+- **随曲目解锁**: 在选歌页点「解锁」买下一首歌时, 同时顺次解锁一块故事碎片 (`Global.unlock_next_story_fragment()`) —— 按 `fragments.json` 的数组顺序找下一块未解锁的, 把它的 `id` 写入 `Global.unlocked_fragment_ids`; 曲目与碎片共用一次 `save_user_data()`。
+- Notification: `Global.display_notice("碎片#N <标题> 已解锁")` (例如 `碎片#3 <雨天> 已解锁`), 与「解锁成功」一起弹出; 序号 N 按当前数组顺序计算, 只用于显示。碎片全部解锁后不再提示。
 - Fallback: red dot on Notebook button in MainMenu if unread. (未实现)
 
 ### Notebook Scene
@@ -339,7 +347,8 @@ Two tabs: **资料卡 (Cards)** + **故事碎片 (Fragments)**.
 
 - Left sidebar: vertical index list. Unlocked items show titles; locked items show "???", grayed out, unclickable.
 - Right panel: selected item content.
-- Card data from `res://Data/song_cards.json`; fragment data from `res://Data/story_fragments.json`.
+- Card data from `res://Asset/NoteBook/cards.json` (`{ "version": 2, "cards": { "<song_id>": "card_<id>.bbcode" } }`, 文件在 `Asset/NoteBook/cards/`); fragment data from `res://Asset/NoteBook/fragments.json` (解析见 `Global.get_fragments()`, 文件在 `Asset/NoteBook/fragments/fragment_<id>.bbcode`).
+- 资料卡解锁跟随所属歌曲: `Global.is_song_unlocked(song_id)` 为真即可读; 没有单独的"资料卡解锁记录"。
 - Paper texture background with fold marks for fragments.
 - When all fragments collected: blue-white butterfly knot mark on notebook cover.
 

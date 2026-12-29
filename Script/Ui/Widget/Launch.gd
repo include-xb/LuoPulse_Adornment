@@ -220,6 +220,28 @@ func _count_sympath_songs() -> void:
 	pass
 
 
+## 为每首共鸣曲目算出稳定 ID 与曲名, 填到 Global.sympath_song_id_list / sympath_song_title_list
+## INFO: ID 与排序 / 下标无关 (见 Global.get_song_id_from_general), 后面在前面插入或删除曲目,
+##       其它曲目的 ID 不变, 玩家的解锁记录不会错位
+func _record_sympath_song_ids() -> void:
+	Global.sympath_song_id_list.clear()
+	Global.sympath_song_title_list.clear()
+	var seen_ids: Dictionary = { }
+
+	for path: String in Global.sympath_song_path_list:
+		var chart: Dictionary = Global._read_chart_from_lpz(path)
+		var general: Dictionary = chart.get("General", { })
+		var song_id: String = Global.get_song_id_from_general(general, path)
+		if seen_ids.has(song_id):
+			push_warning("曲目 ID 重复: %s (%s) —— 请检查 General.ID / 曲名 / 文件名" % [ song_id, path ])
+			pass
+		seen_ids[song_id] = true
+		Global.sympath_song_id_list.append(song_id)
+		Global.sympath_song_title_list.append(str(general.get("Title", "")))
+		pass
+	pass
+
+
 ## 获取 CustomizedPlaylist 目录的绝对路径 (user://CustomizedPlaylist/)
 func _get_customized_playlist_dir() -> String:
 	return OS.get_user_data_dir().path_join("CustomizedPlaylist")
@@ -253,26 +275,44 @@ func load_config() -> void:
 	pass
 
 
+## 把 JSON 里读出来的数组统一转成 Array[String] (非数组 / 空项 / 重复项都容错)
+func _to_string_array(raw: Variant) -> Array[String]:
+	var result: Array[String] = [ ]
+	if not raw is Array:
+		return result
+	for value: Variant in raw:
+		var text: String = str(value).strip_edges()
+		if not text.is_empty() and not result.has(text):
+			result.append(text)
+			pass
+		pass
+	return result
+
+
 ## 加载用户数据: user.json
 ## 保存在 OS.get_user_data_dir()，若不存在则创建默认数据
+## INFO: 解锁记录存的是稳定 ID (unlocked_song_ids / unlocked_fragment_ids), 不再是数量或下标;
+##       老存档 (main_line_unlocked / story_fragments_unlocked) 的换算要等曲包扫描完成,
+##       这里只调用 Global.prepare_user_data_migration() 暂存, 见 load_sympathy_song()
 func _load_user_data() -> void:
 	# 路径指向用户数据文件夹/user.json
 	var user_path: String = OS.get_user_data_dir().path_join("user.json")
+	var is_new_file: bool = !FileAccess.file_exists(user_path)
 	# 默认数据
 	var default_data: Dictionary = {
 		"username": "源小白",	# 用户名
 		"is_first_open": true,
-		"main_line_unlocked": 1,	# 主线中已经解锁的曲目数量
 		"crystal": 25,	# 水晶数
-		"story_fragments_unlocked": ["1"], 	# 已解锁的故事碎片id
+		"unlocked_song_ids": [ ],	# 已解锁的共鸣曲目 ID (在曲包扫描完成后补初始解锁)
+		"unlocked_fragment_ids": [ ],	# 已解锁的故事碎片 ID
 		"avatar_index": 0,	# 当前选用的头像序号
-		"max_accuracy": { },	# 每首歌的历史最高准度 (键: 歌曲标题)
+		"max_accuracy": { },	# 每首歌的历史最高准度 (键: song_id)
 	}
 
 	var data: Dictionary = default_data.duplicate()
 
 	# 如果用户数据不存在
-	if !FileAccess.file_exists(user_path):
+	if is_new_file:
 		print("%s 文件不存在, 创建默认数据" % user_path)
 		_write_json_file(user_path, default_data)
 		print("默认用户数据创建完成")
@@ -282,10 +322,9 @@ func _load_user_data() -> void:
 	var file: FileAccess = FileAccess.open(user_path, FileAccess.READ)
 	# 如果打开失败
 	if !file:
-		file.close()
 		push_error("无法打开用户数据文件: %s" % user_path)
 		return
-	
+
 	var json_string: String = file.get_as_text()	# 读取 JSON 数据
 	file.close()	# 读取完成关闭文件
 	var parsed: Variant = JSON.parse_string(json_string)	# 解析 JSON 数据
@@ -302,20 +341,19 @@ func _load_user_data() -> void:
 			pass
 		pass
 	print("用户数据解析完成")
-	
-	# _write_json_file(user_path, data)
-	# print("重新保存用户数据")
 
 	# 赋值到 Global
 	Global.user_name 				= data["username"]
 	Global.is_first_open 			= data["is_first_open"]
-	Global.main_line_unlocked 		= data["main_line_unlocked"]
 	Global.crystal 					= data["crystal"]
-	Global.story_fragments_unlocked = data["story_fragments_unlocked"]
+	Global.unlocked_song_ids 		= _to_string_array(data["unlocked_song_ids"])
+	Global.unlocked_fragment_ids 	= _to_string_array(data["unlocked_fragment_ids"])
 	# INFO: 老存档里没有这个键, 上面的合并循环会让它落回 default_data 里的 0
 	Global.avatar_index 			= data["avatar_index"]
 	# INFO: 老存档没有 max_accuracy, 合并循环会落回空字典; 这里再防一手损坏的非字典值
 	Global.song_max_accuracy 		= data["max_accuracy"] if data["max_accuracy"] is Dictionary else { }
+	# 老存档迁移: 这里只暂存旧字段, 换算成 ID 要等 load_sympathy_song() 扫完曲包
+	Global.prepare_user_data_migration(parsed as Dictionary, is_new_file)
 	pass
 
 
@@ -394,6 +432,12 @@ func _load_game_config() -> void:
 func load_sympathy_song() -> void:
 	_record_sympath_song_paths()
 	_count_sympath_songs()
+	_record_sympath_song_ids()
+	# 曲目 ID 已就绪: 在这里把老存档的数量式记录换算成 ID / 给新存档送初始解锁
+	if Global.finalize_user_data_migration():
+		Global.save_user_data()
+		print("用户数据解锁记录已迁移为 ID 格式")
+		pass
 	pass
 
 

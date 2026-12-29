@@ -75,6 +75,11 @@ var _cursor: int = 0
 ## 当前生效的效果下标 (-1 表示没有)
 var _active_index: int = -1
 
+## 布局版本号: "槽位 → 轨道" 的目标布局每变化一次就 +1
+## INFO: 换位触发 / 复原完成 / 复位时递增。Gameplay 在 tick 后比较它来同步按住中的输入 ——
+##       按住状态必须跟着槽位走, 不能跟着轨道身份走 (见 Gameplay._resync_held_inputs)
+var layout_generation: int = 0
+
 ## 心电图折线节点 (Gameplay 注入; 没接上时为 null, 此时 heart 只收紧判定窗口)
 var _heart_line: HeartLine = null
 
@@ -134,6 +139,7 @@ func setup(tracks: Array, raw_effects: Variant, heart_line = null, heart_vignett
 func reset() -> void:
 	_cursor = 0
 	_active_index = -1
+	layout_generation += 1
 	for i: int in _tracks.size():
 		var track: Node3D = _tracks[i]
 		if is_instance_valid(track):
@@ -293,6 +299,24 @@ func track_indices_for_slot(slot: int) -> Array[int]:
 	return track_indices_for_world_x(_slot_x[slot])
 
 
+## 目标布局下站在 slot 槽位上的所有轨道号 (0-based)
+## INFO: 按各轨道换位后的"终点"算, 而不是动画中途的实时位置 ——
+##       Gameplay 在布局切换的那一刻就据此转移按住中的输入 (见 _resync_held_inputs)
+func target_track_indices_for_slot(slot: int) -> Array[int]:
+	var result: Array[int] = [ ]
+	if slot < 0 or slot >= _slot_x.size():
+		return result
+
+	var target_x: float = _slot_x[slot]
+	for i: int in _tracks.size():
+		var track_x: float = _to_x[i] if _active_index >= 0 else _origin_x[i]
+		if absf(track_x - target_x) <= OVERLAP_EPSILON:
+			result.append(i)
+			pass
+		pass
+	return result
+
+
 ## 兼容旧调用
 func track_index_for_slot(slot: int) -> int:
 	var indices: Array[int] = track_indices_for_slot(slot)
@@ -320,6 +344,7 @@ func _activate(index: int) -> void:
 		pass
 
 	_active_index = index
+	layout_generation += 1
 
 	# heart = change 的超集: 换位之外, 再收紧判定窗口并点亮心电图
 	if str(effect["type"]) == "heart":
@@ -357,6 +382,7 @@ func _apply_positions(master_time: float) -> void:
 ## 结束当前效果并归位
 func _finish_active() -> void:
 	_active_index = -1
+	layout_generation += 1
 	for i: int in _tracks.size():
 		var track: Node3D = _tracks[i]
 		if is_instance_valid(track):

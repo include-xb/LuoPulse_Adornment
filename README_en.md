@@ -55,6 +55,7 @@ The chart file format is structured as follows:
 ```javascript
 {
     "General": {
+        "ID": "xin_yin",         // stable song ID (recommended; never change/reuse once released; falls back to Title if omitted)
         "Title": "title",        // the title need NOT match song package filename
         "Artist": "...",         // producer (shown under the "作词/作曲/编曲" label in song select)
         "Vocalist": "...",       // vocalist
@@ -118,20 +119,22 @@ Chart effects (the `Effects` section, parallel to `HitObjects`):
 - `heart`: a superset of `change` — it also tightens the judgment windows and fades in an ECG and a blood-red screen-edge vignette, both driven by the player's hits and misses.
 - `changed` may repeat or omit tracks: a repeated value uses its first occurrence, and a track that does not appear stays in its original slot. Two tracks can therefore overlap in one slot, and they are judged together. For example, `[1,2,4,4]`: track 4 goes to slot 3, while track 3 stays in its original slot (also slot 3), so they overlap; slot 4 stays empty.
 
-The user's data is structured as follows:
+The user's data is structured as follows (unlock records store sets of stable IDs, never counts or indices; legacy saves are migrated automatically on launch):
 
 ```javascript
 {
     "username": "源来是小白",    // username
     "is_first_open": true,      // first-open flag
-    "main_line_unlocked": 1,    // number of unlocked mainline songs
     "crystal": 25,              // crystals
-    "story_fragments_unlocked": [    // ids of unlocked fragments
-        "1",
-        "3"
+    "unlocked_song_ids": [      // unlocked mainline songs (stable song IDs, order is irrelevant)
+        "心印"
+    ],
+    "unlocked_fragment_ids": [  // unlocked fragments (stable IDs from fragments.json)
+        "prologue",
+        "rainy_day"
     ],
     "avatar_index": 0,          // index of the selected avatar
-    "max_accuracy": {}          // best accuracy per song (key: song title, value: 0 ~ 1)
+    "max_accuracy": {}          // best accuracy per song (key: stable song ID, value: 0 ~ 1)
 }
 ```
 

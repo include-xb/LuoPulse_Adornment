@@ -194,12 +194,12 @@ func _format_crystal(value: float) -> String:
 
 
 ## 记录本曲的历史最高准度 (只增不减)
-## INFO: 标题由 Gameplay 写入 Global.current_song_title; 拿不到标题时不记录
+## INFO: 按歌曲稳定 ID 记录 (Gameplay 写入 Global.current_song_id); 拿不到 ID 时不记录
 func _record_max_accuracy(result: Dictionary) -> void:
-	var song_title: String = Global.current_song_title
-	if song_title.is_empty():
+	var song_id: String = Global.current_song_id
+	if song_id.is_empty():
 		return
-	Global.record_song_max_accuracy(song_title, float(result.get("accuracy", 0.0)))
+	Global.record_song_max_accuracy(song_id, float(result.get("accuracy", 0.0)))
 	pass
 
 

@@ -200,8 +200,7 @@ const AVATAR_PATHS: Array[String] = [
 ## 头像素材缺失时的占位图
 const AVATAR_FALLBACK: Texture2D = preload("res://Asset/Image/Godot-headimg.png")
 
-## 故事碎片索引表路径 (序号 -> 标题; 正文在 fragments/fragment_n.bbcode)
-## INFO: 与 Notebook.gd 的 FRAGMENTS_JSON_PATH 是同一份数据, 改路径要两处一起改
+## 故事碎片数据表路径 (有序列表: id / title; 正文在 fragments/fragment_<id>.bbcode)
 const FRAGMENTS_JSON_PATH: String = "res://Asset/NoteBook/fragments.json"
 
 ## U 形曲线: 进度在两端 (0 和 1) 时对应的饱和度
@@ -257,6 +256,14 @@ var is_pvplay: bool = true
 ## 共鸣主线歌曲路径列表
 var sympath_song_path_list: Array[String] = [ ]
 
+## 共鸣主线歌曲的稳定 ID 列表, 与 sympath_song_path_list 一一对应
+## INFO: 由 Launch 扫描曲包后填充 (见 _record_sympath_song_ids)
+var sympath_song_id_list: Array[String] = [ ]
+
+## 共鸣主线歌曲的曲名列表, 与 sympath_song_path_list 一一对应
+## INFO: 仅用于老存档迁移 (把按曲名记录的 max_accuracy 换成按 song_id 记录)
+var sympath_song_title_list: Array[String] = [ ]
+
 ## 共鸣主线歌曲数 (自然计数)
 var sympath_song_num: int = 17
 
@@ -286,6 +293,9 @@ var notebook_return_song_title: String = ""
 
 ## 当前歌曲的索引 (从 0 开始计数)
 var current_song_index: int = 0
+
+## 当前歌曲的稳定 ID (由 Gameplay 从谱面 General 解析后写入)
+var current_song_id: String = ""
 
 # 四类判定等级
 ## 和一
@@ -322,14 +332,16 @@ var start_duration: int = 3000
 
 # ---------- 用户数据 (user.json) ----------
 
-## 已解锁的共鸣曲目数 (自然计数)
-var main_line_unlocked: int = 1
+## 已解锁的共鸣曲目 ID 列表 (无序集合语义, 存 ID 不存数量/下标)
+## INFO: 曲目在主线中的位置只由文件名序号前缀决定, 与这里的记录无关 ——
+##       以后在前面插入或删除曲目, 已解锁的仍是原来那几首
+var unlocked_song_ids: Array[String] = [ ]
 
 ## 水晶数 (自然计数)
 var crystal: int = 0
 
-## 已获得的彩蛋碎片 ID
-var story_fragments_unlocked: Array = [ ]
+## 已解锁的故事碎片 ID 列表 (无序集合语义, 存稳定的 fragment id 不存编号/数量)
+var unlocked_fragment_ids: Array[String] = [ ]
 
 ## 是否初次打开游戏
 var is_first_open: bool = true
@@ -337,8 +349,24 @@ var is_first_open: bool = true
 ## 当前选用的头像序号 (AVATAR_PATHS 的下标)
 var avatar_index: int = 0
 
-## 每首歌的历史最高准度 (键: 歌曲标题, 值: 0 ~ 1)
+## 每首歌的历史最高准度 (键: song_id, 值: 0 ~ 1)
 var song_max_accuracy: Dictionary = { }
+
+
+# ---------- 老存档迁移 (临时状态) ----------
+
+## 老存档里按"已解锁数量"记的曲目数; -1 表示无需迁移
+var _legacy_unlocked_song_count: int = -1
+
+## 老存档里按数字编号记的已解锁碎片
+var _legacy_unlocked_fragment_ids: Array = [ ]
+
+## 新存档 / 解锁记录为空时, 需要在曲包扫描完成后赠送初始解锁
+var _needs_initial_unlock_seed: bool = false
+
+## fragments.json 的解析结果缓存 (只读一次)
+var _fragments_json_cache: Dictionary = { }
+var _is_fragments_json_loaded: bool = false
 
 
 # ---------- 游戏配置 (config.json) ----------
@@ -404,10 +432,11 @@ func get_progress_gray_scale(progress: float) -> float:
 
 ## 主线进度 (0~1) —— 已解锁曲数 / 共鸣主线曲数
 ## INFO: 原先内联写在 get_current_gray_scale 里, 抽出来给主页卡片的"共鸣值"共用。
+##       分子只数"当前曲包里仍存在且已解锁"的曲目 (已下架曲目的残留 ID 不计入),
 ##       分母用 sympath_song_num (Launch 实际扫到的曲包数), 而不是设计文档里的 17 ——
 ##       否则会出现"显示 /17 但实际只有 3 首能玩"的错位
 func get_main_line_progress() -> float:
-	return float(main_line_unlocked) / float(maxi(sympath_song_num, 1))
+	return float(get_unlocked_song_count()) / float(maxi(sympath_song_num, 1))
 
 
 ## 共鸣值 (0~100 的整数)
@@ -467,97 +496,348 @@ func _song_path_order(file_name: String) -> int:
 	return int(prefix)
 
 
-## 读取故事碎片索引表 (序号 -> 标题); 文件缺失 / 打开失败 / 结构不对时返回空字典
-func _read_fragments_table() -> Dictionary:
+# ---------- 稳定 ID ----------
+## 取一首共鸣曲目的稳定 ID (只依赖曲包内容, 与排序 / 下标 / 已解锁数量无关)
+## 优先级: General.ID → General.Title → 文件名去掉 "<序号>-" 前缀
+## INFO: General.ID 是推荐写法 (谱师显式指定的不可变 ID); 没有该字段的旧曲包退回曲名,
+##       与 cards.json / 旧 max_accuracy 的键一致; 曲名也没有时退回曲包文件名。
+func get_song_id_from_general(general: Dictionary, lpz_path: String) -> String:
+	var explicit_id: String = str(general.get("ID", "")).strip_edges()
+	if not explicit_id.is_empty():
+		return explicit_id
+
+	var title: String = str(general.get("Title", "")).strip_edges()
+	if not title.is_empty():
+		return title
+
+	return _song_id_from_path(lpz_path)
+
+
+## 从曲包路径取兜底 ID: "1-Step-on-Your-Heart.lpz" → "Step-on-Your-Heart"
+## INFO: 序号前缀只表示顺序, 重新编号不应改变身份, 所以这里把它去掉
+func _song_id_from_path(lpz_path: String) -> String:
+	var file_name: String = lpz_path.get_file().get_basename()
+	var dash_index: int = file_name.find("-")
+	if dash_index > 0:
+		var prefix: String = file_name.substr(0, dash_index)
+		if prefix.is_valid_int():
+			return file_name.substr(dash_index + 1)
+		pass
+	return file_name
+
+
+## 读曲包 chart.lp 的 General 后取稳定 ID (扫描阶段已缓存到 sympath_song_id_list, 优先用它)
+func get_song_id_from_path(lpz_path: String) -> String:
+	var chart: Dictionary = _read_chart_from_lpz(lpz_path)
+	return get_song_id_from_general(chart.get("General", { }), lpz_path)
+
+
+# ---------- 曲目解锁 ----------
+## 某首歌是否已解锁
+func is_song_unlocked(song_id: String) -> bool:
+	return not song_id.is_empty() and unlocked_song_ids.has(song_id)
+
+
+## 第 index 首共鸣曲目是否未解锁
+## INFO: 下标只用于取当前列表里的那一首, 身份由 sympath_song_id_list[index] 决定
+func is_sympath_song_locked(index: int) -> bool:
+	if index < 0 or index >= sympath_song_id_list.size():
+		return true
+	return not is_song_unlocked(sympath_song_id_list[index])
+
+
+## 第 index 首是否允许解锁 (主线顺序解锁: 前面的曲目必须全部已解锁)
+func can_unlock_sympath_song(index: int) -> bool:
+	if index < 0 or index >= sympath_song_id_list.size():
+		return false
+	if not is_sympath_song_locked(index):
+		return false
+	for i: int in range(index):
+		if is_sympath_song_locked(i):
+			return false
+		pass
+	return true
+
+
+## 解锁第 index 首共鸣曲目 (只改记录, 不写盘、不弹提示; 由调用方 save_user_data)
+func unlock_sympath_song(index: int) -> void:
+	if index < 0 or index >= sympath_song_id_list.size():
+		return
+	var song_id: String = sympath_song_id_list[index]
+	if song_id.is_empty() or unlocked_song_ids.has(song_id):
+		return
+	unlocked_song_ids.append(song_id)
+
+
+## 当前已解锁的共鸣曲目数 (只数当前曲包里仍存在的曲目)
+func get_unlocked_song_count() -> int:
+	var count: int = 0
+	var counted: Dictionary = { }
+	for song_id: String in sympath_song_id_list:
+		if counted.has(song_id):
+			continue
+		counted[song_id] = true
+		if is_song_unlocked(song_id):
+			count += 1
+			pass
+		pass
+	return count
+
+
+# ---------- 故事碎片数据 ----------
+## 读 fragments.json 原始对象 (带缓存, 整个进程只解析一次)
+## 结构: { "version": 2, "fragments": [ { "id": ..., "title": ... } ], "legacy_id_map": { ... } }
+func _load_fragments_json() -> Dictionary:
+	if _is_fragments_json_loaded:
+		return _fragments_json_cache
+	_is_fragments_json_loaded = true
+
 	if not FileAccess.file_exists(FRAGMENTS_JSON_PATH):
 		push_error("找不到故事碎片表: %s" % FRAGMENTS_JSON_PATH)
-		return { }
+		return _fragments_json_cache
 
 	var file: FileAccess = FileAccess.open(FRAGMENTS_JSON_PATH, FileAccess.READ)
 	if file == null:
 		push_error("无法打开故事碎片表: %s" % FRAGMENTS_JSON_PATH)
-		return { }
+		return _fragments_json_cache
 
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-
 	if not parsed is Dictionary:
 		push_error("故事碎片表格式不对 (应为对象): %s" % FRAGMENTS_JSON_PATH)
-		return { }
-	return parsed as Dictionary
+		return _fragments_json_cache
+
+	_fragments_json_cache = parsed as Dictionary
+	return _fragments_json_cache
+
+
+## 故事碎片定义 (数组顺序 = 解锁顺序 = 笔记页侧栏顺序)
+## 每项: { "id": String, "title": String }
+## INFO: 增删碎片只需改数组顺序/条目并给新碎片分配一个从未用过的新 id, 已有 id 永远不变
+func get_fragments() -> Array[Dictionary]:
+	var fragments: Array[Dictionary] = [ ]
+	var raw_entries: Variant = _load_fragments_json().get("fragments", [ ])
+	if not raw_entries is Array:
+		push_error("故事碎片表格式不对 (fragments 应为数组): %s" % FRAGMENTS_JSON_PATH)
+		return fragments
+
+	for raw_entry: Variant in raw_entries:
+		if not raw_entry is Dictionary:
+			continue
+		var entry: Dictionary = raw_entry as Dictionary
+		var fragment_id: String = str(entry.get("id", "")).strip_edges()
+		if fragment_id.is_empty():
+			push_warning("故事碎片缺少 id, 已跳过: %s" % FRAGMENTS_JSON_PATH)
+			continue
+		fragments.append({
+			"id": fragment_id,
+			"title": str(entry.get("title", "")),
+		})
+		pass
+	return fragments
+
+
+## 老存档数字编号 (fragments.json 旧版的键) -> 新 fragment id 的映射
+func get_fragment_legacy_id_map() -> Dictionary:
+	var raw_map: Variant = _load_fragments_json().get("legacy_id_map", { })
+	if raw_map is Dictionary:
+		return raw_map as Dictionary
+	return { }
 
 
 ## 故事碎片总数 (数据表里的条目数)
 ## INFO: 直接数数据表, 不写死设计文档里的 10 —— 与笔记页看到的条目数保持一致
 func get_story_fragment_total() -> int:
-	return _read_fragments_table().size()
+	return get_fragments().size()
 
 
+## 某块故事碎片是否已解锁
+func is_fragment_unlocked(fragment_id: String) -> bool:
+	return not fragment_id.is_empty() and unlocked_fragment_ids.has(fragment_id)
+
+
+## 当前已解锁的故事碎片数 (只数数据表里仍存在的碎片)
+func get_unlocked_fragment_count() -> int:
+	var count: int = 0
+	for fragment: Dictionary in get_fragments():
+		if is_fragment_unlocked(str(fragment["id"])):
+			count += 1
+			pass
+		pass
+	return count
+
+
+## 解锁下一块故事碎片 (按 fragments.json 的数组顺序), 返回提示文案; 没有可解锁的碎片时返回空串
+## INFO: 与曲目解锁一一对应 —— 每解锁一首歌顺次解锁一块。
+##       这里只改 unlocked_fragment_ids, 不写盘、不弹提示:
+##       调用方 (Sympathy.unlock) 与曲目解锁共用一次 save_user_data(), 再 display_notice()
+func unlock_next_story_fragment() -> String:
+	var fragments: Array[Dictionary] = get_fragments()
+	for i: int in range(fragments.size()):
+		var fragment_id: String = str(fragments[i]["id"])
+		if is_fragment_unlocked(fragment_id):
+			continue
+
+		unlocked_fragment_ids.append(fragment_id)
+		var title: String = str(fragments[i].get("title", ""))
+		# 提示里的序号按当前顺序算 (仅供显示, 与持久化的 id 无关)
+		if title.is_empty():
+			return "碎片#%d 已解锁" % (i + 1)
+		return "碎片#%d <%s> 已解锁" % [ i + 1, title ]
+	return ""
+
+
+# ---------- 历史最高准度 ----------
 ## 取一首歌的历史最高准度
 ## @return: 0 ~ 1; 没有记录时返回 -1
-func get_song_max_accuracy(song_title: String) -> float:
-	if song_title.is_empty() or not song_max_accuracy.has(song_title):
+func get_song_max_accuracy(song_id: String) -> float:
+	if song_id.is_empty() or not song_max_accuracy.has(song_id):
 		return -1.0
-	return float(song_max_accuracy[song_title])
+	return float(song_max_accuracy[song_id])
 
 
 ## 记录一首歌的最高准度, 只在新纪录时写入
 ## @return: 是否刷新了纪录
 ## 调用方与水晶奖励等一起走一次 save_user_data()
-func record_song_max_accuracy(song_title: String, new_accuracy: float) -> bool:
-	if song_title.is_empty():
+func record_song_max_accuracy(song_id: String, new_accuracy: float) -> bool:
+	if song_id.is_empty():
 		return false
-	if new_accuracy <= get_song_max_accuracy(song_title):
+	if new_accuracy <= get_song_max_accuracy(song_id):
 		return false
-	song_max_accuracy[song_title] = new_accuracy
+	song_max_accuracy[song_id] = new_accuracy
 	return true
 
 
-## 解锁下一块故事碎片 (按序号从小到大), 返回提示文案; 没有可解锁的碎片时返回空串
-## INFO: 与曲目解锁一一对应 —— 每解锁一首歌顺次解锁一块。
-##       这里只改 story_fragments_unlocked, 不写盘、不弹提示:
-##       调用方 (Sympathy.unlock) 与曲目解锁共用一次 save_user_data(), 再 display_notice()
-func unlock_next_story_fragment() -> String:
-	var fragments: Dictionary = _read_fragments_table()
-	if fragments.is_empty():
-		return ""
+# ---------- 老存档迁移 ----------
+## 暂存老存档的解锁记录, 必须在曲包扫描之前调用 (见 Launch._load_user_data)
+## INFO: 老存档只存了"解锁数量"和碎片数字编号, 必须先扫描出 sympath_song_id_list / 读出新碎片表,
+##       才能换算成稳定 ID —— 真正的换算在 finalize_user_data_migration()
+func prepare_user_data_migration(parsed: Dictionary, is_new_file: bool) -> void:
+	_legacy_unlocked_song_count = -1
+	_legacy_unlocked_fragment_ids = [ ]
+	_needs_initial_unlock_seed = is_new_file
 
-	# 已解锁的 id 统一转成字符串比对 (user.json 里可能是数字, 也可能是字符串)
-	var unlocked: Dictionary = { }
-	for unlocked_id: Variant in story_fragments_unlocked:
-		unlocked[str(unlocked_id)] = true
+	# 曲目: 没有新字段 unlocked_song_ids 的老存档按旧计数迁移
+	if parsed.has("unlocked_song_ids"):
+		if unlocked_song_ids.is_empty():
+			# 新格式但一首都没解锁 (例如上次启动时还没有曲包): 补送初始解锁
+			_needs_initial_unlock_seed = true
+			pass
+	elif parsed.has("main_line_unlocked"):
+		_legacy_unlocked_song_count = int(parsed.get("main_line_unlocked", 1))
+	else:
+		_needs_initial_unlock_seed = true
 		pass
 
-	# 按序号从小到大找第一块未解锁的
-	var next_id: String = ""
-	var next_order: int = 2147483647
-	for key: Variant in fragments:
-		var fragment_id: String = str(key)
-		if unlocked.has(fragment_id):
-			continue
-		var order: int = int(fragment_id)
-		if next_id.is_empty() or order < next_order:
-			next_id = fragment_id
-			next_order = order
+	# 碎片: 没有新字段 unlocked_fragment_ids 的老存档按旧数字编号迁移
+	if not parsed.has("unlocked_fragment_ids"):
+		var raw_fragments: Variant = parsed.get("story_fragments_unlocked", [ ])
+		if raw_fragments is Array:
+			_legacy_unlocked_fragment_ids = (raw_fragments as Array).duplicate()
+			pass
+		pass
+	pass
+
+
+## 老存档迁移 / 新存档赠送初始解锁 —— 必须在曲包扫描并填好 sympath_song_id_list 之后调用
+## @return: 是否改动了数据 (调用方据此决定要不要立刻 save_user_data)
+func finalize_user_data_migration() -> bool:
+	# 还没有任何曲包: 保留旧字段不写盘, 等下次启动有曲包了再迁移
+	if sympath_song_id_list.is_empty():
+		return false
+
+	var is_changed: bool = false
+
+	# 1) 曲目: 旧版"已解锁数量 N" → 当前排序的前 N 首曲目的 ID
+	#    INFO: 这是老格式唯一能表达的信息; 迁移只在升级后第一次启动时发生,
+	#          此时顺序仍是旧顺序, 换算结果与老版本玩家看到的一致
+	if _legacy_unlocked_song_count >= 0:
+		var unlock_count: int = clampi(_legacy_unlocked_song_count, 0, sympath_song_id_list.size())
+		for i: int in range(unlock_count):
+			_append_unique_id(unlocked_song_ids, sympath_song_id_list[i])
+			pass
+		_legacy_unlocked_song_count = -1
+		is_changed = true
+		pass
+
+	# 2) 碎片: 旧版数字编号 → 新 fragment id
+	if not _legacy_unlocked_fragment_ids.is_empty():
+		var legacy_map: Dictionary = get_fragment_legacy_id_map()
+		for raw_id: Variant in _legacy_unlocked_fragment_ids:
+			var new_id: String = str(legacy_map.get(str(raw_id), ""))
+			if new_id.is_empty():
+				continue
+			_append_unique_id(unlocked_fragment_ids, new_id)
+			pass
+		_legacy_unlocked_fragment_ids = [ ]
+		is_changed = true
+		pass
+
+	# 3) 新存档: 赠送第一首歌与第一块碎片 (与旧版默认值一致)
+	if _needs_initial_unlock_seed:
+		_needs_initial_unlock_seed = false
+		var first_song_id: String = sympath_song_id_list[0]
+		if not is_song_unlocked(first_song_id):
+			_append_unique_id(unlocked_song_ids, first_song_id)
+			pass
+		var fragments: Array[Dictionary] = get_fragments()
+		if unlocked_fragment_ids.is_empty() and not fragments.is_empty():
+			_append_unique_id(unlocked_fragment_ids, str(fragments[0]["id"]))
+			pass
+		is_changed = true
+		pass
+
+	# 4) max_accuracy 的键从曲名换成 song_id (已经是 song_id 的保持不变)
+	var is_accuracy_remapped: bool = _remap_max_accuracy_keys()
+	if is_accuracy_remapped:
+		is_changed = true
+		pass
+
+	return is_changed
+
+
+## 往数组里追加一个非空且不重复的 ID
+func _append_unique_id(target: Array[String], value: String) -> void:
+	if value.is_empty() or target.has(value):
+		return
+	target.append(value)
+	pass
+
+
+## 把 song_max_accuracy 里按曲名记录的键换成对应曲目的 song_id
+## INFO: 新存档本就按 song_id 记录, 对不上的键原样保留 —— 重复调用安全
+func _remap_max_accuracy_keys() -> bool:
+	if song_max_accuracy.is_empty():
+		return false
+
+	var title_to_id: Dictionary = { }
+	var pair_count: int = mini(sympath_song_title_list.size(), sympath_song_id_list.size())
+	for i: int in range(pair_count):
+		var title: String = sympath_song_title_list[i].strip_edges()
+		if not title.is_empty():
+			title_to_id[title] = sympath_song_id_list[i]
 			pass
 		pass
 
-	if next_id.is_empty():
-		return ""
-
-	story_fragments_unlocked.append(next_id)
-
-	var entry: Variant = fragments[next_id]
-	var title: String = ""
-	if entry is String:
-		title = entry
-	elif entry is Dictionary:
-		# 兼容旧的 { "title": ... } 结构
-		title = str((entry as Dictionary).get("title", ""))
+	var remapped: Dictionary = { }
+	var is_changed: bool = false
+	for old_key: Variant in song_max_accuracy:
+		var key_string: String = str(old_key)
+		var value: Variant = song_max_accuracy[old_key]
+		if sympath_song_id_list.has(key_string):
+			remapped[key_string] = value
+			continue
+		if title_to_id.has(key_string):
+			remapped[str(title_to_id[key_string])] = value
+			is_changed = true
+			continue
+		remapped[key_string] = value
 		pass
-	if title.is_empty():
-		return "碎片#%s 已解锁" % next_id
-	return "碎片#%s <%s> 已解锁" % [ next_id, title ]
+
+	if is_changed:
+		song_max_accuracy = remapped
+		pass
+	return is_changed
 
 
 ## 取第 index 个头像的贴图
@@ -956,9 +1236,9 @@ func save_config() -> void:
 func save_user_data() -> void:
 	var data: Dictionary = {
 		"username": user_name,
-		"main_line_unlocked": main_line_unlocked,
 		"crystal": crystal,
-		"story_fragments_unlocked": story_fragments_unlocked,
+		"unlocked_song_ids": unlocked_song_ids,
+		"unlocked_fragment_ids": unlocked_fragment_ids,
 		"avatar_index": avatar_index,
 		"max_accuracy": song_max_accuracy,
 	}

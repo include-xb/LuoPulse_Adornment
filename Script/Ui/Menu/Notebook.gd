@@ -4,16 +4,17 @@
 ## 两个标签页 (资料卡 / 故事碎片), 左侧索引列表, 右侧内容区
 ##
 ## 资料卡: 侧栏曲目仍来自全部曲包 (.lpz) 的 chart.lp General.Title,
-## cards.json 只记录 { "曲名": 资料卡序号 n }; 正文直接读
-## res://Asset/NoteBook/cards/card_n.bbcode 并写进 RichTextLabel。
+## cards.json 记录 { "song_id": "card_<id>.bbcode" } (按歌曲稳定 ID 映射, 不按序号);
+## 正文直接读 res://Asset/NoteBook/cards/ 下的文件并写进 RichTextLabel。
 ## 未解锁的条目只显示 ??? 且点不动; 点已解锁的条目会把全屏背景换成该曲的曲绘封面 (cover.png)
-## 故事碎片: 侧栏标题/解锁顺序仍看 fragments.json,
-## 正文直接读 res://Asset/NoteBook/fragments/fragment_n.bbcode。
-## 解锁进度看 Global.story_fragments_unlocked 里记的碎片序号。
+## 资料卡的解锁状态跟随所属歌曲: 歌曲已解锁 (Global.is_song_unlocked(song_id)) 则资料卡可选。
+## 故事碎片: 侧栏标题/解锁顺序看 Global.get_fragments() (fragments.json 的数组顺序),
+## 正文直接读 res://Asset/NoteBook/fragments/fragment_<id>.bbcode。
+## 解锁进度看 Global.unlocked_fragment_ids 里记的稳定 fragment id。
 ## INFO: 索引表/碎片表缺失时侧栏退回"暂无数据"; 单个 .bbcode 缺失时正文给出提示。
 ##
 ## 从 Sympathy 的"笔记"按钮进来时, 上个场景会通过 SceneManager 传参
-## { "song_index": 曲目下标 }; 本场景按该下标取出曲名, 再查 cards.json 得资料卡序号 n。
+## { "song_index": 曲目下标 }; 本场景按该下标取出曲名, 再按 song_id 查 cards.json 得资料卡文件。
 
 
 extends Control
@@ -58,16 +59,13 @@ const PLAYLIST_DIR_NAME: String = "CustomizedPlaylist"
 ## 曲包扩展名
 const SONG_PACKAGE_EXTENSION: String = "lpz"
 
-## 资料卡索引表: { "曲名": 资料卡序号 n }
+## 资料卡映射表: { "version": 2, "cards": { "<song_id>": "<资料卡文件名>.bbcode" } }
 const CARDS_JSON_PATH: String = "res://Asset/NoteBook/cards.json"
 
-## 资料卡正文目录: card_n.bbcode
+## 资料卡正文目录
 const CARDS_DIR: String = "res://Asset/NoteBook/cards"
 
-## 故事碎片表: 侧栏标题与解锁顺序
-const FRAGMENTS_JSON_PATH: String = "res://Asset/NoteBook/fragments.json"
-
-## 故事碎片正文目录: fragment_n.bbcode
+## 故事碎片正文目录: fragment_<id>.bbcode
 const FRAGMENTS_DIR: String = "res://Asset/NoteBook/fragments"
 
 ## 未解锁条目的占位 (资料卡与故事碎片共用)
@@ -83,13 +81,13 @@ var selected_card_index: int = -1
 ## 当前选中的侧栏条目
 var selected_side_bar_btn: SidebarButton = null
 
-## 资料卡列表: 每项 { "path": String, "general": Dictionary, "card_no": int },
-## 与侧栏条目一一对应。card_no 是 cards.json 里的资料卡序号 n, -1 表示没有索引
+## 资料卡列表: 每项 { "path": String, "general": Dictionary, "song_id": String, "card_file": String },
+## 与侧栏条目一一对应。card_file 为空串表示这首曲目没有资料卡
 var _songs: Array[Dictionary] = [ ]
 
-## 故事碎片索引表: { "序号": "标题" }, 进故事碎片页时读一次缓存下来
-## 正文和日期不在索引表里, 由 fragments/fragment_n.bbcode 提供
-var _fragments: Dictionary = { }
+## 故事碎片定义列表 (Global.get_fragments() 的返回, 顺序 = 解锁顺序 = 侧栏顺序)
+## 每项 { "id": String, "title": String }; 正文由 fragments/fragment_<id>.bbcode 提供
+var _fragments: Array[Dictionary] = [ ]
 
 ## color_rect 原本的透明度 —— 黑场过渡结束要回到这个值, 而不是回到透明
 ## INFO: 在 _ready 里从节点上读一次, 不硬编码, 这样在场景里改透明度, 过渡终值就跟着变
@@ -192,21 +190,18 @@ func switch_tab(tab: String, song_index: int = -1) -> void:
 
 # ---------- 侧栏列表 ----------
 ## 下标 index 的曲目是否未解锁
-## 判定与 Sympathy.if_locked() 同一套 —— 解锁的是前 main_line_unlocked 首,
-## 也就是把"已解锁曲目数"这个计数直接当成"开头几首可用"来用
+## INFO: 判定依据是这首歌的稳定 ID 是否在 Global.unlocked_song_ids 里,
+##       与它排在列表第几位无关 (与 Sympathy.if_locked() 同一套)
 func _is_song_locked(index: int) -> bool:
-	return index >= Global.main_line_unlocked
+	if index < 0 or index >= _songs.size():
+		return true
+	var song_id: String = str(_songs[index].get("song_id", ""))
+	return not Global.is_song_unlocked(song_id)
 
 
-## 序号为 fragment_id 的故事碎片是否未解锁
-## Global.story_fragments_unlocked 里装的是已解锁的碎片序号
-## INFO: 元素是数字还是字符串取决于 json 里怎么写, 统一转成字符串比对
+## 故事碎片 fragment_id 是否未解锁 (按稳定 fragment id 判定)
 func _is_fragment_locked(fragment_id: String) -> bool:
-	for unlocked_id: Variant in Global.story_fragments_unlocked:
-		if str(unlocked_id) == fragment_id:
-			return false
-		pass
-	return true
+	return not Global.is_fragment_unlocked(fragment_id)
 
 
 ## 资料卡侧栏: 列出全部曲包, 未解锁的只显示 ???
@@ -247,19 +242,19 @@ func _build_card_list(requested_song_index: int = -1) -> void:
 	pass
 
 
-## 故事碎片侧栏: 按序号列出全部碎片, 未解锁的只显示 ???
+## 故事碎片侧栏: 按 fragments.json 的数组顺序列出全部碎片, 未解锁的只显示 ???
 func _build_fragment_list() -> void:
-	_fragments = _get_fragment_data()
+	_fragments = Global.get_fragments()
 	if _fragments.is_empty():
 		_show_empty_hint()
 		return
 
-	var ids: Array[String] = _sorted_fragment_ids(_fragments)
-	for fragment_id: String in ids:
+	for fragment: Dictionary in _fragments:
+		var fragment_id: String = str(fragment["id"])
 		var is_locked: bool = _is_fragment_locked(fragment_id)
 		var btn: SidebarButton = _make_sidebar_button(
 			fragment_id,
-			_fragment_title(fragment_id),
+			_fragment_title(fragment),
 			is_locked
 		)
 		btn.pressed.connect(_on_fragment_selected.bind(fragment_id))
@@ -269,7 +264,8 @@ func _build_fragment_list() -> void:
 	# 自动选中第一条已解锁的
 	# INFO: 一条都没解锁时不能沿用正文里上一篇的残留内容
 	var first_unlocked_id: String = ""
-	for fragment_id: String in ids:
+	for fragment: Dictionary in _fragments:
+		var fragment_id: String = str(fragment["id"])
 		if not _is_fragment_locked(fragment_id):
 			first_unlocked_id = fragment_id
 			break
@@ -333,14 +329,14 @@ func _on_card_selected(index: int) -> void:
 		_fade_to_cover(_read_song_cover.bind(song["path"]))
 		pass
 
-	var card_no: int = int(song.get("card_no", -1))
-	if card_no <= 0:
+	var card_file: String = str(song.get("card_file", ""))
+	if card_file.is_empty():
 		content_label.text = "[center]（这首曲目还没有资料卡）[/center]"
 		return
 
-	var card_text: String = _read_bbcode_file(_card_file_path(card_no))
+	var card_text: String = _read_bbcode_file(_card_file_path(card_file))
 	if card_text.is_empty():
-		content_label.text = "[center]（资料卡 #%d 缺失）[/center]" % card_no
+		content_label.text = "[center]（资料卡缺失: %s）[/center]" % card_file
 		return
 
 	content_label.text = card_text
@@ -348,16 +344,15 @@ func _on_card_selected(index: int) -> void:
 
 
 func _on_fragment_selected(fragment_id: String) -> void:
-	var fragment_no: int = fragment_id.to_int()
-	if fragment_no <= 0:
-		content_label.text = "[center]（故事碎片序号无效）[/center]"
+	if fragment_id.is_empty():
+		content_label.text = "[center]（故事碎片 ID 无效）[/center]"
 		return
 
 	_select_sidebar_button(fragment_id)
 
-	var fragment_text: String = _read_bbcode_file(_fragment_file_path(fragment_no))
+	var fragment_text: String = _read_bbcode_file(_fragment_file_path(fragment_id))
 	if fragment_text.is_empty():
-		content_label.text = "[center]（故事碎片 #%d 缺失）[/center]" % fragment_no
+		content_label.text = "[center]（故事碎片缺失: %s）[/center]" % fragment_id
 		return
 
 	content_label.text = fragment_text
@@ -424,14 +419,14 @@ func _read_song_cover(lpz_path: String) -> Texture2D:
 
 
 # ---------- 资料卡 / 碎片文件 ----------
-## 资料卡序号 n 对应的 .bbcode 路径
-func _card_file_path(card_no: int) -> String:
-	return CARDS_DIR.path_join("card_%d.bbcode" % card_no)
+## 资料卡文件名 (cards.json 里映射到的值) 对应的 .bbcode 路径
+func _card_file_path(card_file: String) -> String:
+	return CARDS_DIR.path_join(card_file)
 
 
-## 故事碎片序号 n 对应的 .bbcode 路径
-func _fragment_file_path(fragment_no: int) -> String:
-	return FRAGMENTS_DIR.path_join("fragment_%d.bbcode" % fragment_no)
+## 故事碎片稳定 ID 对应的 .bbcode 路径 (约定: fragment_<id>.bbcode)
+func _fragment_file_path(fragment_id: String) -> String:
+	return FRAGMENTS_DIR.path_join("fragment_%s.bbcode" % fragment_id)
 
 
 ## 读一个纯文本 .bbcode 文件; 文件缺失 / 打不开时返回空字符串
@@ -474,45 +469,52 @@ func _read_json_object(path: String, label: String) -> Dictionary:
 
 
 # ---------- 曲包数据 ----------
-## 读取全部曲包, 抽出每首的 chart.General, 并配上同名曲目的资料卡序号
+## 读取全部曲包, 抽出每首的 chart.General, 并按歌曲稳定 ID 配上资料卡文件名
 ## 每个曲包只读 chart.lp —— 它在包里是压缩过的几 KB, 不碰同包的音频与视频
 func _load_song_cards() -> Array[Dictionary]:
 	var cards: Array[Dictionary] = [ ]
 	var paths: Array[String] = _get_song_packages()
-	# 索引表整表读一次就够, 不要在循环里按曲名反复读同一个文件
-	var card_indices: Dictionary = _get_card_indices()
-	var missing_titles: Array[String] = [ ]
-	
+	# 映射表整表读一次就够, 不要在循环里按歌曲反复读同一个文件
+	var card_files: Dictionary = _get_card_files()
+	var missing_ids: Array[String] = [ ]
+
 	for i: int in paths.size():
 		var chart: Dictionary = Global._read_chart_from_lpz(paths[i])
 		var general: Dictionary = chart.get("General", { })
-		var title: String = _raw_title(general)
-		var card_no: int = _card_no_for_title(card_indices, general)
-		# 曲名写错一个字 (全角空格、标点差异) 资料卡就会静默找不到, 攒起来一次报全
-		if not title.is_empty() and card_no <= 0:
-			missing_titles.append(title)
+		var song_id: String = Global.get_song_id_from_general(general, paths[i])
+		var card_file: String = _card_file_for_song(card_files, song_id)
+		# song_id 写错 (曲名 / General.ID 对不上) 资料卡就会静默找不到, 攒起来一次报全
+		if not song_id.is_empty() and card_file.is_empty():
+			missing_ids.append(song_id)
 			pass
-			
+
 		cards.append({
 			"path": paths[i],
 			"general": general,
-			"card_no": card_no,
+			"song_id": song_id,
+			"card_file": card_file,
 		})
 		pass
-	
+
 	print("资料卡曲包读取完成, 共 %d 首" % cards.size())
-	if not missing_titles.is_empty():
-		print("以下曲名在%s里没有序号, 请核对键名: %s" % [
+	if not missing_ids.is_empty():
+		print("以下 song_id 在%s里没有映射, 请核对键名: %s" % [
 			CARDS_JSON_PATH,
-			", ".join(missing_titles),
+			", ".join(missing_ids),
 		])
 		pass
 	return cards
 
 
-## 读资料卡索引表 (曲名 -> 资料卡序号 n)
-func _get_card_indices() -> Dictionary:
-	return _read_json_object(CARDS_JSON_PATH, "资料卡索引表")
+## 读资料卡映射表: { "version": 2, "cards": { "<song_id>": "<资料卡文件名>" } }
+## 文件缺失或结构不对时返回空字典 (所有曲目都会显示"还没有资料卡")
+func _get_card_files() -> Dictionary:
+	var root: Dictionary = _read_json_object(CARDS_JSON_PATH, "资料卡映射表")
+	var raw_cards: Variant = root.get("cards", { })
+	if raw_cards is Dictionary:
+		return raw_cards as Dictionary
+	push_error("资料卡映射表格式不对 (cards 应为对象): %s" % CARDS_JSON_PATH)
+	return { }
 
 
 ## 曲包里的原始曲名 (chart.General 的 Title), 取不到就是空字符串
@@ -520,19 +522,14 @@ func _raw_title(general: Dictionary) -> String:
 	return str(general.get("Title", ""))
 
 
-## 取曲名对应的资料卡序号 n
-## 曲名为空、表里没有这个曲名、值不是有效序号时返回 -1
-func _card_no_for_title(card_indices: Dictionary, general: Dictionary) -> int:
-	var title: String = _raw_title(general)
-	if title.is_empty():
-		return -1
-
-	var raw: Variant = card_indices.get(title, -1)
-	if raw is int or raw is float:
-		return int(raw)
-	if raw is String and (raw as String).is_valid_int():
-		return int(raw)
-	return -1
+## 取 song_id 对应的资料卡文件名; 没有映射时返回空字符串
+func _card_file_for_song(card_files: Dictionary, song_id: String) -> String:
+	if song_id.is_empty():
+		return ""
+	var raw: Variant = card_files.get(song_id, "")
+	if raw is String:
+		return (raw as String).strip_edges()
+	return ""
 
 
 ## 侧栏显示用的曲名: 优先曲包里的 Title, 没有就退回文件名
@@ -575,33 +572,9 @@ func _scan_song_package_dir() -> Array[String]:
 
 
 # ---------- 故事碎片数据 ----------
-## 读故事碎片索引表 (侧栏标题与解锁顺序; 正文由 fragment_n.bbcode 提供)
-## 结构是 { "序号": "标题" }
-## 文件缺失或格式不对都返回空字典, 侧栏退回"暂无数据"
-func _get_fragment_data() -> Dictionary:
-	return _read_json_object(FRAGMENTS_JSON_PATH, "故事碎片索引表")
-
-
-## 取碎片序号的显示顺序
-## INFO: 不能直接对键做字符串排序 —— 那样 "10" 会排到 "2" 前面, 得按数值比
-func _sorted_fragment_ids(fragments: Dictionary) -> Array[String]:
-	var ids: Array[String] = [ ]
-	for key: Variant in fragments:
-		ids.append(str(key))
-		pass
-	ids.sort_custom(func(a: String, b: String) -> bool: return int(a) < int(b))
-	return ids
-
-
-## 侧栏显示用的碎片标题
-func _fragment_title(fragment_id: String) -> String:
-	var title: Variant = _fragments.get(fragment_id, LOCKED_PLACEHOLDER)
-	if title is String:
-		return title
-	if title is Dictionary:
-		# 兼容旧的 { "title": ... } 结构
-		return str((title as Dictionary).get("title", LOCKED_PLACEHOLDER))
-	return LOCKED_PLACEHOLDER
+## 侧栏显示用的碎片标题 (数据来自 Global.get_fragments() 的条目)
+func _fragment_title(fragment: Dictionary) -> String:
+	return str(fragment.get("title", LOCKED_PLACEHOLDER))
 
 
 # ---------- 内容里的链接 ----------

@@ -261,9 +261,9 @@ func _refresh_profile_card() -> void:
 	profile_name.text = Global.user_name
 	sympathy_value.text = "%d%%" % Global.get_main_line_progress_percent()
 	crystal_value.text = "◇ %d" % Global.crystal
-	song_value.text = "%d/%d" % [ Global.main_line_unlocked, Global.sympath_song_num ]
+	song_value.text = "%d/%d" % [ Global.get_unlocked_song_count(), Global.sympath_song_num ]
 	fragment_value.text = "%d/%d" % [
-		Global.story_fragments_unlocked.size(),
+		Global.get_unlocked_fragment_count(),
 		Global.get_story_fragment_total(),
 	]
 	pass

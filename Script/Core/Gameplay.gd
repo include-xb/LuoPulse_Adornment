@@ -158,14 +158,18 @@ const COUNTDOWN_DURATION: float = 3.0
 ## 各列的 InputProcesser 引用
 var input_processers: Array = [ ]
 
-## 触屏状态追踪 (touch_index -> 轨道号数组)
-## INFO: 轨道重叠时一次按下会同时命中多根, 所以要记数组而不是单个轨道号
+## 触屏状态追踪: touch_index -> { "slot": int, "tracks": Array[int] }
+## INFO: slot 是按下位置量化出的槽位号 (0-based), tracks 是当前压着的轨道号数组
+##       (轨道重叠时一次按下会同时命中多根)。换位效果改变槽位归属时, tracks 会按 slot
+##       重新同步 (见 _resync_held_inputs) —— 按住状态跟着手指所在的槽位走, 不是跟着轨道走
 var active_touches: Dictionary = { }
 
-## 键盘按住状态追踪 (keycode -> 轨道号数组)
-## INFO: 必须记下按下时命中的轨道 —— 换位效果会在按住期间改变槽位归属, 松手时若重新查一次,
-##       会打到被换过来的那根轨道上, 而原来那根就永远卡在按下态 (一直亮着, hold 也不结算)
+## 键盘按住状态追踪: keycode -> { "slot": int, "tracks": Array[int] }
+## INFO: 结构同 active_touches; 换位期间同样按 slot 重新同步
 var _active_keys: Dictionary = { }
+
+## 上一次同步时 EffectManager 的布局版本号 (布局变化时据此转移按住中的输入)
+var _last_layout_generation: int = 0
 
 ## 轨道在屏幕空间的 X 范围 (通过摄像机投影计算)
 var _track_screen_min: float = 0.0
@@ -705,6 +709,11 @@ func _process(delta: float) -> void:
 	# 谱面效果 (轨道换位) —— 与音符共用 master_time, 所以暂停与倒计时期间会自动冻结
 	if effect_manager:
 		effect_manager.tick(master_time)
+		# 槽位归属变了 (换位触发 / 复原 / 复位): 把按住中的输入转移到新占用该槽位的轨道上
+		if effect_manager.layout_generation != _last_layout_generation:
+			_last_layout_generation = effect_manager.layout_generation
+			_resync_held_inputs(master_time)
+			pass
 		pass
 
 	# 音视频启动
@@ -788,20 +797,22 @@ func _input(event: InputEvent) -> void:
 		
 		if event.pressed:
 			# 按下位置可能同时压着多根重叠的轨道 —— 一起按下、一起判定
-			var cols: Array[int] = _get_columns_from_x(event.position.x)
-			if not cols.is_empty():
-				active_touches[event.index] = cols
+			var slot: int = _get_slot_from_x(event.position.x)
+			if slot >= 0:
+				var cols: Array[int] = _get_columns_from_x(event.position.x)
+				active_touches[event.index] = { "slot": slot, "tracks": cols }
 				for col: int in cols:
 					_on_column_touch_pressed(col, input_time)
 					pass
 				pass
 		else:
-			# 松手按"按下时记住的轨道"释放, 不再按松手位置重算 —— 换位 / 移动都不影响
+			# 松手释放的是这个指针"当前压着的轨道" (换位时已在 _resync_held_inputs 里同步过)
 			if active_touches.has(event.index):
-				var released_cols: Array = active_touches[event.index]
+				var entry: Dictionary = active_touches[event.index]
 				active_touches.erase(event.index)
-				for col: int in released_cols:
-					_on_column_touch_released(col, input_time)
+				var released_cols: Array = entry.get("tracks", [ ])
+				for col: Variant in released_cols:
+					_on_column_touch_released(int(col), input_time)
 					pass
 			pass
 
@@ -827,10 +838,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if is_track_input_blocked:
 			return
-		var cols: Array[int] = _get_columns_from_key(event)
-		if not cols.is_empty():
-			# 记下按下时命中的轨道 —— 松手时它可能已被换位效果挪到别处
-			_active_keys[event.keycode] = cols
+		if KEY_COLUMN_MAP.has(event.keycode):
+			# 记下槽位与当前压着的轨道; 换位时会按槽位重新同步 (见 _resync_held_inputs)
+			var slot: int = KEY_COLUMN_MAP[event.keycode]
+			var cols: Array[int] = _get_columns_from_key(event)
+			_active_keys[event.keycode] = { "slot": slot, "tracks": cols }
 			for col: int in cols:
 				_on_column_touch_pressed(col, input_time)
 				pass
@@ -840,12 +852,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo and not event.pressed:
 		if is_track_input_blocked:
 			return
-		# INFO: 用按下时记下的轨道号, 不能重新查一次 —— 理由见 _active_keys 的说明
+		# 释放该键"当前压着的轨道" (换位时已在 _resync_held_inputs 里同步过)
 		if _active_keys.has(event.keycode):
-			var released_cols: Array = _active_keys[event.keycode]
+			var entry: Dictionary = _active_keys[event.keycode]
 			_active_keys.erase(event.keycode)
-			for col: int in released_cols:
-				_on_column_touch_released(col, input_time)
+			var released_cols: Array = entry.get("tracks", [ ])
+			for col: Variant in released_cols:
+				_on_column_touch_released(int(col), input_time)
 				pass
 			pass
 		pass
@@ -1061,6 +1074,8 @@ func _setup_effects() -> void:
 	heart_pulse = pulse
 
 	effect_manager.setup(input_processers, effect_list, line, vignette, pulse)
+	# setup 里的 reset 会把布局复位, 这里记下基线版本
+	_last_layout_generation = effect_manager.layout_generation
 	pass
 
 
@@ -1089,13 +1104,10 @@ func _calculate_track_screen_bounds() -> void:
 	pass
 
 
-## 根据点击位置的 X 坐标获取被点击的轨道编号 (0-based, 可能多根)
-## INFO: 换位效果生效时返回的是"此刻实际占据该位置"的轨道, 而不是槽位号 ——
-##       按下哪里就判定哪里, 与玩家眼睛看到的画面一致。
-##       轨道重叠时它们会被一起返回, 由调用方共同按下 / 共同判定
-func _get_columns_from_x(x: float) -> Array[int]:
+## 点击位置的 X 坐标量化出的槽位号 (0-based); 落在轨道区域外返回 -1
+## INFO: 这个槽位是"手指压着哪一格"的锚点, 换位时按住状态按它重新归属到轨道
+func _get_slot_from_x(x: float) -> int:
 	var col_count: int = Global.COLUMN_NUM
-	var half_width: float = float(col_count) / 2.0
 	var _range: float = _track_screen_max - _track_screen_min
 	if _range <= 0.0:
 		_range = get_viewport().get_visible_rect().size.x
@@ -1104,12 +1116,29 @@ func _get_columns_from_x(x: float) -> Array[int]:
 	# 越界判断沿用旧写法: 略微超出左边界仍算第 1 条, 免得改变边缘点击的手感
 	var slot: int = int(normalized * float(col_count))
 	if slot < 0 or slot >= col_count:
+		return -1
+	return slot
+
+
+## 根据点击位置的 X 坐标获取被点击的轨道编号 (0-based, 可能多根)
+## INFO: 换位效果生效时返回的是"此刻实际占据该位置"的轨道, 而不是槽位号 ——
+##       按下哪里就判定哪里, 与玩家眼睛看到的画面一致。
+##       轨道重叠时它们会被一起返回, 由调用方共同按下 / 共同判定
+func _get_columns_from_x(x: float) -> Array[int]:
+	var slot: int = _get_slot_from_x(x)
+	if slot < 0:
 		return [ ]
 
 	if effect_manager == null:
 		return [ slot ]
 
 	# 用连续的位置而不是槽位号换算 —— 换位动画途中轨道不在槽心上, 先量化到槽位会判错
+	var col_count: int = Global.COLUMN_NUM
+	var half_width: float = float(col_count) / 2.0
+	var _range: float = _track_screen_max - _track_screen_min
+	if _range <= 0.0:
+		_range = get_viewport().get_visible_rect().size.x
+	var normalized: float = (x - _track_screen_min) / _range
 	var world_x: float = -half_width + normalized * float(col_count)
 	return effect_manager.track_indices_for_world_x(world_x)
 
@@ -1170,6 +1199,44 @@ func _on_column_touch_released(column: int, input_time: float, is_synthetic: boo
 	pass
 
 
+## 槽位归属布局变化后, 把所有按住中的指针同步到新的轨道归属
+## INFO: 按下状态跟着"手指压着的槽位"(entry["slot"])走 —— 换位后手指没动、轨道换了,
+##       原来那根轨道必须松开, 换进来的那根必须按下, 否则会出现"手指按在 A 槽位上,
+##       却在给已经滑走的 B 轨道保持按下"的错位
+func _resync_held_inputs(input_time: float) -> void:
+	if effect_manager == null:
+		return
+	for entry: Variant in active_touches.values():
+		_resync_pointer(entry as Dictionary, input_time)
+		pass
+	for entry: Variant in _active_keys.values():
+		_resync_pointer(entry as Dictionary, input_time)
+		pass
+	pass
+
+
+## 同步单个按住指针: 先松开离开该槽位的轨道, 再按下新进入该槽位的轨道
+func _resync_pointer(entry: Dictionary, input_time: float) -> void:
+	var slot: int = int(entry.get("slot", -1))
+	var old_tracks: Array = entry.get("tracks", [ ])
+	var new_tracks: Array[int] = effect_manager.target_track_indices_for_slot(slot)
+
+	for old_col: Variant in old_tracks:
+		var old_index: int = int(old_col)
+		if not new_tracks.has(old_index):
+			_on_column_touch_released(old_index, input_time)
+			pass
+		pass
+	for new_col: int in new_tracks:
+		if not old_tracks.has(new_col):
+			_on_column_touch_pressed(new_col, input_time)
+			pass
+		pass
+
+	entry["tracks"] = new_tracks
+	pass
+
+
 # ---------- 音符加载 ----------
 ## 加载音符总过程
 func load_note_process() -> void:
@@ -1222,19 +1289,21 @@ func load_list() -> void:
 
 	# 顺手把曲目信息存进 Global
 	# 谱面的 General 只在这里拿得到, 而 Gameplay 场景结束后会被销毁,
-	# 结算画面 (FinishMenu) 只能靠 Global 取标题
-	_store_song_general(lpz["chart"].get("General", { }))
+	# 结算画面 (FinishMenu) 只能靠 Global 取标题 / ID
+	_store_song_general(lpz["chart"].get("General", { }), path)
 	pass
 
 
 ## 把谱面的 General 段落写入 Global, 供结算画面等后续场景使用
 ## @param general: chart.lp 中的 General 字典
-func _store_song_general(general: Dictionary) -> void:
+## @param lpz_path: 当前曲包路径 (解析稳定 song_id 用)
+func _store_song_general(general: Dictionary, lpz_path: String) -> void:
 	# 断章模式 (Album) 自己会写这些字段, 不要覆盖它
 	if Global.game_mode != Global.GameMode.Sympathy:
 		return
 
 	Global.current_song_title = str(general.get("Title", ""))
+	Global.current_song_id = Global.get_song_id_from_general(general, lpz_path)
 	pass
 
 
@@ -1500,18 +1569,20 @@ func _on_pause_button_pressed() -> void:
 	var pause_time: float = _compute_master_time()
 	# INFO: 这两处是"合成"的松手 (玩家手指其实还按着), 所以传 true —— 只用来收拾长按
 	#       状态, 不能拿它结算红键, 否则暂停一下就会把一个正在等的红键判掉
-	for cols: Array in active_touches.values():
-		for col: int in cols:
-			_on_column_touch_released(col, pause_time, true)
+	for entry: Variant in active_touches.values():
+		var cols: Array = (entry as Dictionary).get("tracks", [ ])
+		for col: Variant in cols:
+			_on_column_touch_released(int(col), pause_time, true)
 			pass
 		pass
 	active_touches.clear()
 
 	# 按住的键也要一并松开: _input 开头 "not is_gaming 就 return" 会吞掉暂停期间的所有
 	# 松键事件, 不在这里释放的话, 那个键会一直卡在按下态 (轨道长亮, hold 也不结算)
-	for cols: Array in _active_keys.values():
-		for col: int in cols:
-			_on_column_touch_released(col, pause_time, true)
+	for entry: Variant in _active_keys.values():
+		var cols: Array = (entry as Dictionary).get("tracks", [ ])
+		for col: Variant in cols:
+			_on_column_touch_released(int(col), pause_time, true)
 			pass
 		pass
 	_active_keys.clear()
