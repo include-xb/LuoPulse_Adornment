@@ -25,7 +25,7 @@ config/icon="uid://cocmpvrvjymbr"
 [autoload]
 
 Global="*res://Scene/GameManager/Global.tscn"
-McpRuntime="*uid://732g0yf236a7"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
@@ -40,7 +40,7 @@ movie_writer/movie_file="D:/Projects/LuoPulse-Set/Movie/video.ogv"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [global_group]
 

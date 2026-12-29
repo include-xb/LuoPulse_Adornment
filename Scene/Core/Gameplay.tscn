@@ -45,7 +45,7 @@ shader_parameter/texture_scale = 180.0
 shader = ExtResource("7_46tx6")
 shader_parameter/blur_amount = 3.50000016625
 
-[sub_resource type="ViewportTexture" id="ViewportTexture_qwem3"]
+[sub_resource type="ViewportTexture" id="ViewportTexture_uegkn"]
 viewport_path = NodePath("SubViewport")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qalqs"]
@@ -188,7 +188,7 @@ offset_top = -20.0
 offset_bottom = 20.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = SubResource("ViewportTexture_qwem3")
+texture = SubResource("ViewportTexture_uegkn")
 expand_mode = 3
 script = ExtResource("10_0lm72")
 
