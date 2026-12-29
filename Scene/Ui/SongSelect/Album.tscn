@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://csdt5haujws4w"]
 
-[node name="Album" type="Control"]
+[node name="Album" type="Control" unique_id=800439396]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

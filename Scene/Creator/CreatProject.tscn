@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3 uid="uid://fhr7b1fj2xw8"]
+[gd_scene format=3 uid="uid://fhr7b1fj2xw8"]
 
 [ext_resource type="Script" uid="uid://uu4o3nogpaxs" path="res://Script/Creator/CreatProject.gd" id="1_s20kp"]
 
-[node name="CreatProject" type="Control"]
+[node name="CreatProject" type="Control" unique_id=1625613926]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

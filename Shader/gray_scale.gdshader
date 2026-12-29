@@ -5,8 +5,8 @@ uniform float flash        : hint_range(0.0, 2.0) = 0.0;   // 高亮脉冲 (0 = 
 
 void fragment() {
 	 // 原始颜色
-    vec4 img = texture(TEXTURE, UV);
-    vec3 color = img.rgb;
+	vec4 img = texture(TEXTURE, UV);
+	vec3 color = img.rgb;
 
 	// 灰度调制
 	color = mix(vec3(dot(color, vec3(0.299, 0.587, 0.114))), color, (1.0 - gray_scale));
@@ -15,5 +15,5 @@ void fragment() {
 	color += vec3(flash);
 
 	// 输出（保留原图透明度）
-    COLOR = vec4(color, img.a);
+	COLOR = vec4(color, img.a);
 }
