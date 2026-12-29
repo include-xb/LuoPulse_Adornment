@@ -20,7 +20,7 @@ config/icon="uid://cocmpvrvjymbr"
 
 [autoload]
 
-Global="*res://Scene/GameManager/Global.tscn"
+Global="*res://Scene/GameManager/Global/Global.tscn"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]

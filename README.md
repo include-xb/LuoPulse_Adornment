@@ -33,6 +33,8 @@
 
 ## 游戏部分 🎮
 
+项目使用 Godot 4.8（Forward+）开发。场景与脚本按功能就近放置：每个场景一个同名文件夹（如 `Scene/Ui/Menu/MainMenu/MainMenu.tscn` 与 `MainMenu.gd`），玩法核心在 `Scene/Core/` 下（`Gameplay/`、`Column/`、`NoteTemplate/`），没有独立场景的共享脚本放在对应类别目录（如 `Scene/GameManager/TimeManager.gd`）。
+
 洛之动脉的曲包格式如下：
 
 ```bash
@@ -163,11 +165,11 @@
 
 ### 下载 Godot 引擎⚙️
 
-注意引擎版本 4.7
+注意引擎版本 4.8
 
 [Godot 官网](https://godotengine.org/)
 
-[Godot4.7 下载页面](https://godotengine.org/download/windows/)
+[Godot4.8 下载页面](https://godotengine.org/download/windows/)
 
 ### 更多问题
 

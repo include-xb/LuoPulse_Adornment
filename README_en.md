@@ -38,6 +38,8 @@ For this reason, Luo Pulse will use more "narrative" methods to tell the stories
 
 ## Gameplay Section 🎮
 
+This project is developed with Godot 4.8 (Forward+). Scenes and their scripts live together: each scene has its own folder named after it (e.g. `Scene/Ui/Menu/MainMenu/MainMenu.tscn` with `MainMenu.gd`), core gameplay code is under `Scene/Core/` (`Gameplay/`, `Column/`, `NoteTemplate/`), and shared scripts without their own scene sit in the matching category folder (e.g. `Scene/GameManager/TimeManager.gd`, `Scene/GameManager/ApiKey.gd`).
+
 The song package format for Luo Pulse is as follows:
 
 ```bash
@@ -188,11 +190,11 @@ cd LuoPulse_Adornment
 
 ### Download Godot Engine⚙️
 
-Pay attention that the version of Godot is 4.7.
+Pay attention that the version of Godot is 4.8.
 
 [Godot Official Website](https://godotengine.org/)
 
-[Godot 4.7 Download Page](https://godotengine.org/download/windows/)
+[Godot 4.8 Download Page](https://godotengine.org/download/windows/)
 
 ### Further inquiries
 

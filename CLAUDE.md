@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**LuoPulse（洛之动脉）** — a Godot 4.7 rhythm game (Forward+ renderer), targeting **mobile (横屏, 16+)**. A non-commercial, Chinese Vocaloid fan-made 4K fixed-track falling-note rhythm game.
+**LuoPulse（洛之动脉）** — a Godot 4.8 rhythm game (Forward+ renderer), targeting **mobile (横屏, 16+)**. A non-commercial, Chinese Vocaloid fan-made 4K fixed-track falling-note rhythm game.
 
 Two game lines:
 
@@ -19,9 +19,10 @@ Theme: Telling stories of Chinese Vocaloid culture — producers and their creat
 
 ## Running / Testing
 
-- **Editor**: Open `project.godot` in Godot 4.7. Main scene configured via `run/main_scene`.
+- **Editor**: Open `project.godot` in Godot 4.8. Main scene configured via `run/main_scene`.
 - **Run**: F6 (main scene) or F5 (current scene) in Godot editor.
-- **Godot MCP**: Included via `addons/godot_mcp/`. The `MCPRuntime` autoload bridges runtime to the MCP server for `take_screenshot`, `send_input`, `query_runtime_node`.
+- **Godot MCP**: 通过 `addons/godot_ai/`（Godot AI 插件）接入；`project.godot` 的 `_mcp_game_helper` autoload (`addons/godot_ai/runtime/game_helper.gd`) 负责运行期桥接。
+- **目录约定**: 场景与脚本统一放在 `Scene/` 下（原 `Script/` 目录已取消），每个场景一个同名文件夹，场景 `.tscn` 与脚本 `.gd` 及该场景专用辅助脚本放在一起。例如 `Scene/Core/Gameplay/`、`Scene/Ui/Menu/MainMenu/`；音符模板按类型分目录（`Scene/Core/NoteTemplate/Tap/Tap.tscn` + `Tap.gd`），共享基类 `NoteTemplate/NoteBase.gd` 放在父目录。无独立场景的脚本放相关类别目录（如 `Scene/GameManager/TimeManager.gd`、`Scene/GameManager/ApiKey.gd`）。移动文件后需同步更新脚本中的 `res://` 路径、`.tscn` 的 `ext_resource` 路径与 `export_presets.cfg` 的 `export_files`/`include_filter`。
 - No CLI build/lint — all development inside Godot editor.
 
 ## Architecture
@@ -30,10 +31,10 @@ Theme: Telling stories of Chinese Vocaloid culture — producers and their creat
 
 | Autoload     | Script                                    | Purpose                                                                                                                        |
 | ------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Global`     | `Script/GameManager/Global.gd`            | Shared game state: user prefs, song lists, judging constants, game mode, combo/accuracy. Holds `NOTICE_BOX` for notifications. 通过 `Scene/GameManager/Global.tscn` 挂载为 autoload。 |
-| `McpRuntime` | `addons/godot_mcp/runtime/mcp_runtime.gd` | Godot MCP runtime helper (project.godot 中的 autoload 名为 `McpRuntime`).                                                      |
+| `Global`     | `Scene/GameManager/Global/Global.gd`      | Shared game state: user prefs, song lists, judging constants, game mode, combo/accuracy. Holds `NOTICE_BOX` for notifications. 通过 `Scene/GameManager/Global/Global.tscn` 挂载为 autoload。 |
+| `_mcp_game_helper` | `addons/godot_ai/runtime/game_helper.gd` | Godot AI MCP runtime helper（`project.godot` 中的 autoload 名为 `_mcp_game_helper`；编辑器插件为 `res://addons/godot_ai/plugin.cfg`）。 |
 
-> **SceneManager 不是 autoload**: `Script/GameManager/SceneManager.gd` / `Scene/GameManager/SceneManager.tscn` 是 **main_scene**(`run/main_scene`)。它管理场景转场(淡入淡出 0.25s),所有 UI 场景作为其子节点存在,通过 `$"..".start_scene_by_path(path)` / `$"..".back_to_previous_scene()` 切换(不再调用 `SceneManager.change_scene`)。启动时自动 `start_scene_by_path("res://Scene/Ui/Launch.tscn")`。
+> **SceneManager 不是 autoload**: `Scene/GameManager/SceneManager/SceneManager.gd` / `SceneManager.tscn` 是 **main_scene**(`run/main_scene`, 按 UID 引用)。它管理场景转场(淡入淡出 0.25s),所有 UI 场景作为其子节点存在,通过 `$"..".start_scene_by_path(path)` / `$"..".back_to_previous_scene()` 切换(不再调用 `SceneManager.change_scene`)。启动时自动 `start_scene_by_path("res://Scene/Ui/Launch/Launch.tscn")`。
 
 ### Scene Flow
 
@@ -160,11 +161,11 @@ Global.accuracy = (Global.accuracy * float(n - 1) + a) / float(n)   # 等价于�
 
 2. **Pause**: On pause (tap small cover art top-left), record `playback_position`. Resume from recorded position.
 
-3. **NoteLoader** (`Script/Core/NoteLoader.gd`): Factory instantiating note scenes from `res://Scene/Core/NoteTemplate/` based on chart `type` string.
+3. **NoteLoader** (`Scene/Core/Gameplay/NoteLoader.gd`): Factory instantiating note scenes from `res://Scene/Core/NoteTemplate/<Type>/<Type>.tscn` (`Tap/Tap.tscn`, `Drag/Drag.tscn`, `Release/Release.tscn`, `Hold/Hold.tscn`, `Heart/Heart.tscn`) based on chart `type` string.
 
-4. **InputProcesser** (`Script/Core/InputProcesser.gd`): 每根轨道 (Column 节点) 挂载一个实例, 处理该轨道的触屏/按键判定。触屏输入已在 `Gameplay._input` 实现 (根据屏幕 X 映射到轨道列, 支持多点触控; 换位后若多根轨道重叠在同一位置, 会同时按下 / 判定它们); 键盘 D/F/J/K 保留为桌面调试输入。轨道按下/松开触发 `press_judge` / hold 释放逻辑, 附带轨道高亮 shader 反馈。红键与黄键都不参与按下候选: 红键松手时由 `_release_judge` 按松手时刻结算, 黄键由音符自己在进入判定区时查一次本轨是否被按住 (见 Note Types)。
+4. **InputProcesser** (`Scene/Core/Column/InputProcesser.gd`, 挂在 `Scene/Core/Column/Column.tscn`): 每根轨道 (Column 节点) 挂载一个实例, 处理该轨道的触屏/按键判定。触屏输入已在 `Gameplay._input` 实现 (根据屏幕 X 映射到轨道列, 支持多点触控; 换位后若多根轨道重叠在同一位置, 会同时按下 / 判定它们); 键盘 D/F/J/K 保留为桌面调试输入。轨道按下/松开触发 `press_judge` / hold 释放逻辑, 附带轨道高亮 shader 反馈。红键与黄键都不参与按下候选: 红键松手时由 `_release_judge` 按松手时刻结算, 黄键由音符自己在进入判定区时查一次本轨是否被按住 (见 Note Types)。
 
-5. **Note templates** (`Script/Core/NoteTemplate/`, 场景在 `Scene/Core/NoteTemplate/`): 音符为 3D 轨道内的 `MeshInstance3D` (`NoteBase`), 通过 `position.z = note_speed * (master_time - time) / 1000` 定位下落 (到达判定线时 z=0)。进入判定窗时注册到 `Global.judging_area`, 命中调用 `judge()`, 未中 `_lose()`, 两者最后都 `queue_free()` **原地消失** (碎裂反馈见 Note Types 表下方的说明); 长键的粒子由 `Hold.gd` 自己发, 不继承 `NoteBase`。
+5. **Note templates** (`Scene/Core/NoteTemplate/`，基类 `NoteBase.gd` 在父目录，各类型在 `Tap/`、`Drag/`、`Release/`、`Hold/`、`Heart/` 子目录): 音符为 3D 轨道内的 `MeshInstance3D` (`NoteBase`), 通过 `position.z = note_speed * (master_time - time) / 1000` 定位下落 (到达判定线时 z=0)。进入判定窗时注册到 `Global.judging_area`, 命中调用 `judge()`, 未中 `_lose()`, 两者最后都 `queue_free()` **原地消失** (碎裂反馈见 Note Types 表下方的说明); 长键的粒子由 `Hold.gd` 自己发, 不继承 `NoteBase`。
 
 ### Track Design
 
@@ -256,12 +257,12 @@ A `.lpz` file is a ZIP archive:
 
 ### Chart Effects（谱面效果: chart.lp 的 `Effects` 段）
 
-`Effects` 与 `HitObjects` 并列, 由 `Script/Core/EffectManager.gd` 消费。两种效果的参数与校验完全一致:
+`Effects` 与 `HitObjects` 并列, 由 `Scene/Core/Gameplay/EffectManager.gd` 消费。两种效果的参数与校验完全一致:
 
 | type     | 行为                                                                                                              |
 | -------- | ----------------------------------------------------------------------------------------------------------------- |
 | `change` | 轨道换位: 把整根 Column 沿 x 挪到别的槽位, `duration` 到期后复原                                                    |
-| `heart`  | `change` 的**超集**: 换位之外, 整组收紧判定窗口(见 Judging System), 并淡入三样视觉: 心电图 `Scene/Ui/Widget/HeartLine.tscn`、屏幕边缘的血色光晕 `Scene/Ui/Widget/HeartVignette.tscn`、以及心跳颤动 `Script/Ui/Widget/HeartPulse.gd` (挂在 `Gameplay` 的 `UI/TextureRect` 上, 让 3D 演奏区做阻尼弹簧式抖动 + 轻微倾斜; 由命中触发) |
+| `heart`  | `change` 的**超集**: 换位之外, 整组收紧判定窗口(见 Judging System), 并淡入三样视觉: 心电图 `Scene/Ui/Widget/HeartLine/HeartLine.tscn`、屏幕边缘的血色光晕 `Scene/Ui/Widget/HeartVignette/HeartVignette.tscn`、以及心跳颤动 `Scene/Core/Gameplay/HeartPulse.gd` (挂在 `Gameplay` 的 `UI/3DPort` TextureRect 上, 让 3D 演奏区做阻尼弹簧式抖动 + 轻微倾斜; 由命中触发) |
 
 ```json
 "Effects": [
@@ -281,6 +282,8 @@ A `.lpz` file is a ZIP archive:
 - 打击**不再有背景闪光**: 背景高亮现在只由连击数驱动 (`_combo_background_level`), 逐音符的瞬时增量已删除 (密集谱面下那是频闪)。
 - `HeartVignette.flash_once(strength)` 本身仍是公开接口, 别的场合想单独闪一下屏幕边缘可以直接调它。
 - `heart` 的换位与它的判定收紧 / 心电图是**两条独立时间线**: 换位槽会被后来的效果顶掉, 而收紧与心电图一定会跑到 `heart` 自己的结束时间。
+- **换位时的按住状态**: 触屏/键盘的按住状态跟着"手指所在的槽位"走, 不跟着轨道身份走。`EffectManager` 在某次换位触发、复原完成或复位时递增 `layout_generation`; `Gameplay` 在 `tick()` 后调用 `_resync_held_inputs()` —— 释放离开该槽位的旧轨道、按下进入该槽位的新轨道 (重叠轨道一并处理)。
+- **3D 演奏区纹理**: `SubViewport` 位于 `UI/3DPort` (TextureRect) 下, 纹理不在场景里用 `ViewportTexture` 子资源 (其 `viewport_path` 在 Godot 4.8 编辑器加载校验时会报 invalid), 而是由 `Gameplay._ready()` 执行 `heart_pulse.texture = _subviewport.get_texture()` 在运行时绑定。
 - ⚠ `Effects` 里的 `"heart"` 是**效果类型**, 与 `HitObjects` 里的 `"heart"`(心键) 同名但不同段。
 
 ### Economic System
@@ -397,7 +400,7 @@ All settings save immediately to `config.json`.
 
 From `README.md` — follow these strictly:
 
-- **File naming**: Top-level folders PascalCase. Globally-loaded files and scenes PascalCase. All other files snake_case.
+- **File naming**: 场景与脚本按场景集中放在 `Scene/<Category>/<SceneName>/`：文件夹、`.tscn` 与场景脚本 `.gd` 均用 PascalCase，主脚本与场景同名；同一场景的辅助脚本也放在该文件夹。共享/无独立场景的脚本可按类放在父目录（如 `Scene/Core/NoteTemplate/NoteBase.gd`、`Scene/GameManager/TimeManager.gd`、`Scene/GameManager/ApiKey.gd`）。其他资源文件（`.bbcode` 等）可用 snake_case。
 - **Node naming**: Root node name = scene file name. All nodes PascalCase. No default names.
 - **Variables**: snake_case, typed with initial value: `var i: int = 0`
 - **Booleans**: `is_` prefix: `var is_pressed: bool = false`
@@ -430,25 +433,28 @@ From `README.md` — follow these strictly:
 
 ## Key Script Paths
 
-| Purpose              | Path                                 |
-| -------------------- | ------------------------------------ |
-| Global state         | `Script/GameManager/Global.gd`       |
-| Scene transitions    | `Script/GameManager/SceneManager.gd` |
-| Note factory         | `Script/Core/NoteLoader.gd`          |
-| Input handling       | `Script/Core/InputProcesser.gd`      |
-| Chart effects        | `Script/Core/EffectManager.gd`       |
-| Heartbeat pulse      | `Script/Ui/Widget/HeartPulse.gd`     |
-| Gameplay loop        | `Script/Core/Gameplay.gd`            |
-| Note base (Tap)      | `Script/Core/NoteTemplate/Tap.gd`    |
-| Time tracker         | `Script/GameManager/TimeManager.gd`  |
-| Launch / init        | `Script/Ui/Widget/Launch.gd`         |
-| Sympathy song select | `Script/Ui/SongSelect/Sympathy.gd`   |
-| Main menu            | `Script/Ui/Menu/MainMenu.gd`         |
-| Notebook             | `Script/Ui/Menu/Notebook.gd`         |
-| Finish/results       | `Script/Ui/Menu/FinishMenu.gd`       |
-| Settings             | `Script/Ui/Menu/SettingsMenu.gd`     |
-| About                | `Script/Ui/Menu/AboutMenu.gd`        |
-| Chart editor         | `Script/Creator/Editor.gd`           |
-| Gray scale shader    | `Shader/gray_scale.gdshader`         |
-| Pencil art shader    | `Shader/dark_manager.gdshader`       |
-| Paper texture shader | `Shader/paper.gdshader`              |
+| Purpose              | Path                                             |
+| -------------------- | ------------------------------------------------ |
+| Global state         | `Scene/GameManager/Global/Global.gd`             |
+| Scene transitions    | `Scene/GameManager/SceneManager/SceneManager.gd` |
+| Note factory         | `Scene/Core/Gameplay/NoteLoader.gd`              |
+| Input handling       | `Scene/Core/Column/InputProcesser.gd`            |
+| Chart effects        | `Scene/Core/Gameplay/EffectManager.gd`           |
+| Heartbeat pulse      | `Scene/Core/Gameplay/HeartPulse.gd`              |
+| Gameplay loop        | `Scene/Core/Gameplay/Gameplay.gd`                |
+| Note base            | `Scene/Core/NoteTemplate/NoteBase.gd`            |
+| Tap note             | `Scene/Core/NoteTemplate/Tap/Tap.gd`             |
+| Time tracker         | `Scene/GameManager/TimeManager.gd`               |
+| API key              | `Scene/GameManager/ApiKey.gd`                    |
+| Downloader           | `Scene/GameManager/NetworkDownloader/Downloader.gd` |
+| Launch / init        | `Scene/Ui/Launch/Launch.gd`                      |
+| Sympathy song select | `Scene/Ui/SongSelect/Sympathy/Sympathy.gd`       |
+| Album song select    | `Scene/Ui/SongSelect/Album/Album.gd`             |
+| Main menu            | `Scene/Ui/Menu/MainMenu/MainMenu.gd`             |
+| Notebook             | `Scene/Ui/Menu/Notebook/Notebook.gd`             |
+| Finish/results       | `Scene/Ui/Menu/FinishMenu/FinishMenu.gd`         |
+| Settings             | `Scene/Ui/Menu/SettingsMenu/SettingsMenu.gd`     |
+| About                | `Scene/Ui/Menu/AboutMenu/AboutMenu.gd`           |
+| Gray scale shader    | `Shader/gray_scale.gdshader`                     |
+| Pencil art shader    | `Shader/dark_manager.gdshader`                   |
+| Paper texture shader | `Shader/paper.gdshader`                          |
