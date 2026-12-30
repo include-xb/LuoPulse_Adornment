@@ -393,6 +393,7 @@ theme_override_font_sizes/font_size = 45
 text = "114"
 
 [node name="ProfilePanel" type="Control" parent="." unique_id=1732808531]
+visible = false
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -575,6 +576,12 @@ text = "昵称 "
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_uneditable_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_selected_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_placeholder_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/caret_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/selection_color = Color(0.5019608, 0.5019608, 0.5019608, 0.49019608)
 theme_override_font_sizes/font_size = 40
 placeholder_text = "昵称"
 

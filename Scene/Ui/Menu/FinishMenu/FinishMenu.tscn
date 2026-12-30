@@ -105,7 +105,7 @@ tracks/4/keys = {
 
 [sub_resource type="Animation" id="Animation_slide_in_finish"]
 resource_name = "slide_in"
-length = 0.6
+length = 0.68
 step = 0.01
 tracks/0/type = "value"
 tracks/0/imported = false
@@ -114,7 +114,7 @@ tracks/0/path = NodePath("PhotoLayer:position")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6),
+"times": PackedFloat32Array(0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.48),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [Vector2(360, 70), Vector2(344.53, 66.99), Vector2(303.75, 59.06), Vector2(246.09, 47.85), Vector2(180, 35), Vector2(113.91, 22.15), Vector2(56.25, 10.94), Vector2(15.47, 3.01), Vector2(0, 0)]
@@ -126,7 +126,7 @@ tracks/1/path = NodePath("PhotoLayer/PhotoCard:rotation")
 tracks/1/interp = 1
 tracks/1/loop_wrap = true
 tracks/1/keys = {
-"times": PackedFloat32Array(0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6),
+"times": PackedFloat32Array(0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.48),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [0.1, 0.092695, 0.0734375, 0.046211, 0.015, -0.016211, -0.0434375, -0.062695, -0.07]
@@ -138,7 +138,7 @@ tracks/2/path = NodePath("PhotoLayer/PhotoCard:scale")
 tracks/2/interp = 1
 tracks/2/loop_wrap = true
 tracks/2/keys = {
-"times": PackedFloat32Array(0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6),
+"times": PackedFloat32Array(0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.48),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
 "update": 0,
 "values": [Vector2(0.9, 0.9), Vector2(0.9043, 0.9043), Vector2(0.9156, 0.9156), Vector2(0.9316, 0.9316), Vector2(0.95, 0.95), Vector2(0.9684, 0.9684), Vector2(0.9844, 0.9844), Vector2(0.9957, 0.9957), Vector2(1, 1)]
@@ -162,7 +162,7 @@ tracks/4/path = NodePath("Card:modulate:a")
 tracks/4/interp = 1
 tracks/4/loop_wrap = true
 tracks/4/keys = {
-"times": PackedFloat32Array(0.46, 0.5, 0.54, 0.57, 0.6),
+"times": PackedFloat32Array(0.54, 0.58, 0.62, 0.65, 0.68),
 "transitions": PackedFloat32Array(1, 1, 1, 1, 1),
 "update": 0,
 "values": [0.0, 0.35, 0.78, 0.95, 1.0]
@@ -274,9 +274,9 @@ anchor_top = 0.5
 anchor_right = 0.703125
 anchor_bottom = 0.5
 offset_left = -271.0
-offset_top = -226.0
+offset_top = -236.0
 offset_right = 218.0
-offset_bottom = 237.0
+offset_bottom = 227.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("StyleBoxEmpty_card")
@@ -284,9 +284,9 @@ theme_override_styles/panel = SubResource("StyleBoxEmpty_card")
 [node name="Title" type="Label" parent="Card" unique_id=957437099]
 layout_mode = 0
 offset_left = -455.0
-offset_top = 9.000006
+offset_top = 18.000006
 offset_right = -58.0
-offset_bottom = 65.00001
+offset_bottom = 74.00001
 rotation = -0.06981317
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
@@ -296,9 +296,12 @@ horizontal_alignment = 1
 clip_text = true
 
 [node name="Padding" type="MarginContainer" parent="Card" unique_id=527332286]
-layout_mode = 0
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = -2.0
+offset_bottom = -2.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 10
@@ -346,7 +349,7 @@ columns = 2
 
 [node name="AccLabel" type="Label" parent="Card/Padding/VBox/Body/LeftGrid" unique_id=1368959459]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_color = Color(0.8, 0.7490196, 0.6784314, 0.55)
 theme_override_font_sizes/font_size = 30
 text = "准度"
 

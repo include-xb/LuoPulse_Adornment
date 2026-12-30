@@ -295,10 +295,10 @@ func load_song_info() -> void:
 	background.texture = song_cover
 	cover.texture = song_cover
 	
-	# 已解锁的曲子按"这是第几首"做 U 形变化, 未解锁的一律全灰
+	# 已解锁的曲子按当前灰度处理, 未解锁的一律全灰
 	var gray_scale: float = 1.0
 	if not is_locked:
-		gray_scale = Global.get_song_gray_scale(Global.current_song_index)
+		gray_scale = Global.get_current_gray_scale()
 		pass
 	background.material.set_shader_parameter("gray_scale", gray_scale)
 	cover.material.set_shader_parameter("gray_scale", gray_scale)
