@@ -84,9 +84,6 @@ const AVATAR_SLOT_DIM: float = 0.7
 ## 主页卡片是否正在显示
 var _is_profile_panel_visible: bool = false
 
-## 卡片显隐的那个补间 —— 重开/重关时要把还没跑完的上一趟杀掉
-var _profile_tween: Tween = null
-
 ## 编辑态里待确定的头像序号 (点了"确定"才写进 Global)
 var _pending_avatar_index: int = 0
 
@@ -154,7 +151,6 @@ func _setup_profile_card() -> void:
 		pass
 	
 	profile_panel.visible = false
-	profile_panel.modulate.a = 0.0
 	_leave_edit_view()
 	pass
 
@@ -187,7 +183,8 @@ func _make_avatar_slot(index: int) -> Panel:
 
 
 ## 打开主页卡片 (固定落在信息态)
-## INFO: 显隐照抄暂停面板 / 选歌设置面板那套 (visible + modulate:a + scale)
+## INFO: 滑入轨迹 / 倾斜回正 / 缩放 / 遮罩与卡片淡入全部写在 ProfilePanel 的
+##       AnimationPlayer 的 slide_in 动画里 (可在检查器里直接调节关键帧)
 func _show_profile_panel() -> void:
 	if _is_profile_panel_visible:
 		return
@@ -196,60 +193,33 @@ func _show_profile_panel() -> void:
 	_leave_edit_view()
 	_refresh_profile_card()
 
-	profile_panel.visible = true
-	profile_panel.modulate.a = 0.0
-	
 	edit_view.visible = false
 	info_view.visible = true
+	profile_panel.visible = true
 
-	profile_card.pivot_offset = profile_card.size * 0.5
-	profile_card.scale = Vector2(0.85, 0.85)
-	
-	# 卡片淡入
-	_kill_profile_tween()
-	_profile_tween = create_tween()
-	_profile_tween.set_trans(Tween.TRANS_CUBIC)
-	_profile_tween.set_ease(Tween.EASE_OUT)
-	_profile_tween.tween_property(profile_panel, "modulate:a", 1.0, 0.3)
-	_profile_tween.parallel().tween_property(profile_card, "scale", Vector2.ONE, 0.3)
+	$ProfilePanel/AnimationPlayer.play("slide_in")
 	pass
 
 
 ## 收起主页卡片
-## INFO: 淡出的那 0.2 秒里遮罩仍然"实心" —— 点击会被它吃掉, 所以刚关掉就立刻点回头像
-##       是点不通的 (要等淡出跑完)。这是刻意的: 淡出期间若让遮罩让开, 点击就会穿透到
-##       它后面的菜单按钮上, 那反而是误触切场景
+## INFO: 反向播放同一段 slide_in; 播完后由 _on_profile_animation_finished 把面板藏起来
 func _hide_profile_panel() -> void:
 	if not _is_profile_panel_visible:
 		return
 	_is_profile_panel_visible = false
-	
-	_kill_profile_tween()
-	_profile_tween = create_tween()
-	_profile_tween.set_trans(Tween.TRANS_CUBIC)
-	_profile_tween.set_ease(Tween.EASE_IN)
-	_profile_tween.tween_property(profile_panel, "modulate:a", 0.0, 0.2)
-	# INFO: 这里用 tween_callback 而不是 await —— 淡出途中又被点开时, 上面那句
-	#       _kill_profile_tween 会把这趟补间掐掉, 回调就不会触发, 也就不会把刚打开的
-	#       卡片又收回去 (原先用 await 时, 被掐掉的那趟协程醒来照样收面板)
-	_profile_tween.tween_callback(_on_profile_hide_done)
+
+	$ProfilePanel/AnimationPlayer.play_backwards("slide_in")
 	pass
 
 
-## 淡出跑完: 真正把卡片收起来
-func _on_profile_hide_done() -> void:
+## 动画播完: 反向(收起)结束后才真正隐藏面板; 正向播完保持显示
+func _on_profile_animation_finished(anim_name: String) -> void:
+	if anim_name != "slide_in":
+		return
+	if _is_profile_panel_visible:
+		return
 	profile_panel.visible = false
-	profile_card.scale = Vector2.ONE
 	_leave_edit_view()
-	pass
-
-
-## 掐掉还没跑完的显隐补间
-func _kill_profile_tween() -> void:
-	if _profile_tween != null and _profile_tween.is_valid():
-		_profile_tween.kill()
-		pass
-	_profile_tween = null
 	pass
 
 

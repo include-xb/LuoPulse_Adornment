@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" uid="uid://r07edpdgjye1" path="res://Scene/Ui/Widget/Pulse/Pulse.tscn" id="4_6a3fd"]
 [ext_resource type="Texture2D" uid="uid://bnx5llv6j70ya" path="res://Asset/Image/Godot-headimg.png" id="5_cwtva"]
 [ext_resource type="Shader" uid="uid://c3jlu0sqnjppg" path="res://Shader/circular_mask.gdshader" id="6_circle"]
+[ext_resource type="Shader" uid="uid://4bo56d1re1uf" path="res://Shader/vintage_veil.gdshader" id="7_veil"]
+[ext_resource type="PackedScene" uid="uid://cpojf4s3407nv" path="res://Scene/Ui/Widget/TornPhotoFrame/TornPhotoFrame.tscn" id="8_frame"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_cwtva"]
 shader = ExtResource("2_cwtva")
@@ -17,16 +19,155 @@ shader_parameter/flash = 0.0
 shader = ExtResource("6_circle")
 shader_parameter/gray_scale = 0.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-bg_color = Color(0, 0, 0, 0.7058824)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_veil_mask"]
+shader = ExtResource("7_veil")
+shader_parameter/veil_color = Color(0.06, 0.055, 0.05, 1)
+shader_parameter/veil_alpha = 0.6000000285
+shader_parameter/vignette_strength = 0.0
+shader_parameter/fog_strength = 0.0
+shader_parameter/grain_strength = 0.5
+shader_parameter/fog_color = Color(0.28, 0.27, 0.24, 1)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_card"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_6a3fd"]
 shader = ExtResource("6_circle")
 shader_parameter/gray_scale = 0.0
+
+[sub_resource type="Animation" id="Animation_reset_profile"]
+resource_name = "RESET"
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("CenterContainer:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector2(0, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("CenterContainer/Card:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("CenterContainer/Card:scale")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector2(1, 1)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Mask:modulate:a")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("CenterContainer/Card:modulate:a")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
+
+[sub_resource type="Animation" id="Animation_slide_in_profile"]
+resource_name = "slide_in"
+length = 0.18
+step = 0.01
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("CenterContainer:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.18000002),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(150, 96), Vector2(143.0098, 90.298), Vector2(124.7021, 75.6928), Vector2(99.0713, 55.9358), Vector2(70.1118, 34.7784), Vector2(41.818, 15.9717), Vector2(18.1844, 3.2672), Vector2(3.2054, 0), Vector2(0, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("CenterContainer/Card:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.18000002),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.075, 0.06967, 0.05628, 0.03872, 0.02091, 0.006736, 0.0001048, 0.0, 0.0]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("CenterContainer/Card:scale")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.18000002),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(0.94, 0.94), Vector2(0.9434, 0.9434), Vector2(0.9522, 0.9522), Vector2(0.9642, 0.9642), Vector2(0.9771, 0.9771), Vector2(0.9889, 0.9889), Vector2(0.9972, 0.9972), Vector2(1, 1), Vector2(1, 1)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Mask:modulate:a")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 0.04, 0.06, 0.08, 0.1),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.4615, 0.7983, 0.9924, 1.0]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("CenterContainer/Card:modulate:a")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 0.02, 0.04, 0.06),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [0.0, 0.3286, 0.8627, 1.0]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_profile"]
+_data = {
+&"RESET": SubResource("Animation_reset_profile"),
+&"slide_in": SubResource("Animation_slide_in_profile")
+}
 
 [node name="MainMenu" type="Control" unique_id=399667804 node_paths=PackedStringArray("background", "username", "amount", "avatar", "level_value", "avatar_panel", "profile_panel", "profile_mask", "profile_card", "profile_avatar", "profile_name", "info_view", "sympathy_value", "crystal_value", "song_value", "fragment_value", "edit_button", "edit_view", "name_edit", "confirm_button", "avatar_picker")]
 clip_contents = true
@@ -252,7 +393,6 @@ theme_override_font_sizes/font_size = 45
 text = "114"
 
 [node name="ProfilePanel" type="Control" parent="." unique_id=1732808531]
-visible = false
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -260,25 +400,31 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Mask" type="ColorRect" parent="ProfilePanel" unique_id=1733032792]
+material = SubResource("ShaderMaterial_veil_mask")
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.92156863)
 
 [node name="CenterContainer" type="CenterContainer" parent="ProfilePanel" unique_id=1763440839]
-layout_mode = 0
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_bottom = -0.0021972656
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+metadata/_edit_group_ = true
 
 [node name="Card" type="Panel" parent="ProfilePanel/CenterContainer" unique_id=1355775057]
-custom_minimum_size = Vector2(680, 570)
+custom_minimum_size = Vector2(720, 600)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+theme_override_styles/panel = SubResource("StyleBoxEmpty_card")
+
+[node name="PhotoFrame" parent="ProfilePanel/CenterContainer/Card" unique_id=723514049 instance=ExtResource("8_frame")]
+layout_mode = 1
 
 [node name="CardMargin" type="MarginContainer" parent="ProfilePanel/CenterContainer/Card" unique_id=472973214]
 layout_mode = 0
@@ -286,17 +432,16 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 40
-theme_override_constants/margin_top = 36
-theme_override_constants/margin_right = 40
-theme_override_constants/margin_bottom = 36
+theme_override_constants/margin_left = 79
+theme_override_constants/margin_top = 35
+theme_override_constants/margin_right = 79
+theme_override_constants/margin_bottom = 34
 
 [node name="VBox" type="VBoxContainer" parent="ProfilePanel/CenterContainer/Card/CardMargin" unique_id=1766625843]
 layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="InfoView" type="VBoxContainer" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox" unique_id=1742617236]
-visible = false
 layout_mode = 2
 theme_override_constants/separation = 14
 
@@ -319,6 +464,7 @@ stretch_mode = 6
 
 [node name="ProfileName" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView" unique_id=1506923067]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 text = "小白"
 horizontal_alignment = 1
 
@@ -329,12 +475,14 @@ theme_override_constants/separation = 12
 [node name="SympathyLabel" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/SympathyRow" unique_id=870460904]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 42
 text = "共鸣"
 
 [node name="SympathyValue" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/SympathyRow" unique_id=1873663]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 32
 text = "-"
 horizontal_alignment = 2
@@ -346,12 +494,14 @@ theme_override_constants/separation = 12
 [node name="CrystalLabel" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/CrystalRow" unique_id=392328373]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 42
 text = "水晶"
 
 [node name="CrystalValue" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/CrystalRow" unique_id=233788482]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 32
 text = "-"
 horizontal_alignment = 2
@@ -363,12 +513,14 @@ theme_override_constants/separation = 12
 [node name="SongLabel" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/SongRow" unique_id=313447338]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 42
 text = "已解锁歌曲"
 
 [node name="SongValue" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/SongRow" unique_id=695386629]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 32
 text = "-"
 horizontal_alignment = 2
@@ -380,12 +532,14 @@ theme_override_constants/separation = 12
 [node name="FragmentLabel" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/FragmentRow" unique_id=1140953013]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 42
 text = "故事碎片"
 
 [node name="FragmentValue" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/FragmentRow" unique_id=1137910549]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 theme_override_font_sizes/font_size = 32
 text = "-"
 horizontal_alignment = 2
@@ -393,11 +547,18 @@ horizontal_alignment = 2
 [node name="EditButton" type="Button" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView" unique_id=2048470958]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_focus_color = Color(0.39215687, 0.39215687, 0.39215687, 1)
+theme_override_colors/font_pressed_color = Color(0.31431594, 0.31431618, 0.31431603, 1)
+theme_override_colors/font_hover_color = Color(0.39215687, 0.39215687, 0.39215687, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.3137255, 0.3137255, 0.3137255, 1)
+theme_override_colors/font_disabled_color = Color(0, 0, 0, 0.3137255)
 theme_override_font_sizes/font_size = 35
 text = "/ 编辑  "
 alignment = 2
 
 [node name="EditView" type="VBoxContainer" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox" unique_id=203717332]
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 25
 
@@ -407,6 +568,7 @@ theme_override_constants/separation = 12
 
 [node name="Label" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView/NameRow" unique_id=383548165]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 text = "昵称 "
 
 [node name="NameEdit" type="LineEdit" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView/NameRow" unique_id=309151076]
@@ -418,6 +580,7 @@ placeholder_text = "昵称"
 
 [node name="PickerTitle" type="Label" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView" unique_id=1807900776]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
 text = "头像"
 
 [node name="AvatarPicker" type="GridContainer" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView" unique_id=202533071]
@@ -430,7 +593,16 @@ columns = 5
 
 [node name="ConfirmButton" type="Button" parent="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView" unique_id=2123973318]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.27509066, 0.27509055, 0.27509058, 1)
+theme_override_colors/font_focus_color = Color(0.39215687, 0.39215687, 0.39215687, 1)
+theme_override_colors/font_pressed_color = Color(0.31431594, 0.31431618, 0.31431603, 1)
+theme_override_colors/font_hover_color = Color(0.39215687, 0.39215687, 0.39215687, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.3137255, 0.3137255, 0.3137255, 1)
+theme_override_colors/font_disabled_color = Color(0, 0, 0, 0.3137255)
 text = "确定"
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="ProfilePanel" unique_id=1550158018]
+libraries/ = SubResource("AnimationLibrary_profile")
 
 [connection signal="pressed" from="MenuContainer/MenuButtons/Sympathy" to="." method="_on_sympathy_pressed"]
 [connection signal="pressed" from="MenuContainer/MenuButtons/Album" to="." method="_on_album_pressed"]
@@ -440,6 +612,7 @@ text = "确定"
 [connection signal="gui_input" from="ProfilePanel/Mask" to="." method="_on_profile_mask_gui_input"]
 [connection signal="pressed" from="ProfilePanel/CenterContainer/Card/CardMargin/VBox/InfoView/EditButton" to="." method="_on_edit_pressed"]
 [connection signal="pressed" from="ProfilePanel/CenterContainer/Card/CardMargin/VBox/EditView/ConfirmButton" to="." method="_on_confirm_pressed"]
+[connection signal="animation_finished" from="ProfilePanel/AnimationPlayer" to="." method="_on_profile_animation_finished"]
 
 [editable path="MenuContainer/MenuButtons/Sympathy"]
 [editable path="MenuContainer/MenuButtons/Album"]

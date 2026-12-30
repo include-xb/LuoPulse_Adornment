@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://dlgxtjyxywsup" path="res://Asset/Image/main.png" id="2_2k4sk"]
 [ext_resource type="Shader" uid="uid://6um35ew01m36" path="res://Shader/blur.gdshader" id="3_qbuod"]
 [ext_resource type="PackedScene" uid="uid://bwfl7qxn4dgo7" path="res://Scene/Ui/Widget/SidebarButton/SidebarButton.tscn" id="4_sidebar"]
+[ext_resource type="PackedScene" path="res://Scene/Ui/Widget/PencilLine/PencilLine.tscn" id="5_pencil"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_2k4sk"]
 shader = ExtResource("3_qbuod")
@@ -102,15 +103,15 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 45
 text = "资料卡"
 
-[node name="Underline" type="ColorRect" parent="VBoxContainer/HBoxContainer/CardsTab" unique_id=1433812374]
+[node name="Underline" parent="VBoxContainer/HBoxContainer/CardsTab" unique_id=1433812374 instance=ExtResource("5_pencil")]
 layout_mode = 0
 anchor_left = 0.25
 anchor_top = 1.0
 anchor_right = 0.75
 anchor_bottom = 1.0
-offset_top = -2.0
+offset_top = -10.0
 mouse_filter = 2
-color = Color(0.176, 0.176, 0.176, 1)
+noise_seed = 7.4
 
 [node name="FragmentsTab" type="Button" parent="VBoxContainer/HBoxContainer" unique_id=962232136]
 layout_mode = 2
@@ -118,16 +119,16 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 45
 text = "故事碎片"
 
-[node name="Underline" type="ColorRect" parent="VBoxContainer/HBoxContainer/FragmentsTab" unique_id=1935293909]
+[node name="Underline" parent="VBoxContainer/HBoxContainer/FragmentsTab" unique_id=1935293909 instance=ExtResource("5_pencil")]
 visible = false
 layout_mode = 0
 anchor_left = 0.25
 anchor_top = 1.0
 anchor_right = 0.75
 anchor_bottom = 1.0
-offset_top = -2.0
+offset_top = -10.0
 mouse_filter = 2
-color = Color(0.176, 0.176, 0.176, 1)
+noise_seed = 19.6
 
 [node name="MarginContainer2" type="MarginContainer" parent="VBoxContainer/HBoxContainer" unique_id=65455313]
 layout_mode = 2

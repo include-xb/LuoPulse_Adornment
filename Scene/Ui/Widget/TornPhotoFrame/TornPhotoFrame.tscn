@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://cpojf4s3407nv"]
+
+[ext_resource type="Shader" uid="uid://cd6ctt0aa4btb" path="res://Shader/torn_photo_frame.gdshader" id="1_8kvuq"]
+[ext_resource type="Script" uid="uid://bc6c3iixa1pk3" path="res://Scene/Ui/Widget/TornPhotoFrame/TornPhotoFrame.gd" id="1_torn"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_p7nb2"]
+shader = ExtResource("1_8kvuq")
+shader_parameter/rect_size = Vector2(720, 600)
+shader_parameter/frame_left = 0.10000000335296999
+shader_parameter/frame_right = 0.10000000335296999
+shader_parameter/frame_top = 0.01999999955297
+shader_parameter/frame_bottom = 0.01999999955297
+shader_parameter/tear_strength = 0.400000019
+shader_parameter/vignette_strength = 0.2000000095
+shader_parameter/paper_color = Color(0.79, 0.775, 0.74, 1)
+shader_parameter/scratch_color = Color(0.175, 0.185, 0.19, 1)
+
+[node name="TornPhotoFrame" type="ColorRect" unique_id=1975440001]
+material = SubResource("ShaderMaterial_p7nb2")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_torn")

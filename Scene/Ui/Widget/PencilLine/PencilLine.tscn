@@ -1,0 +1,13 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Shader" uid="uid://isgcyt1rgr07" path="res://Shader/pencil_line.gdshader" id="1_shader"]
+[ext_resource type="Script" uid="uid://csdylab61u3wq" path="res://Scene/Ui/Widget/PencilLine/PencilLine.gd" id="2_script"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pencil"]
+shader = ExtResource("1_shader")
+
+[node name="PencilLine" type="ColorRect"]
+material = SubResource("ShaderMaterial_pencil")
+custom_minimum_size = Vector2(0, 10)
+mouse_filter = 2
+script = ExtResource("2_script")

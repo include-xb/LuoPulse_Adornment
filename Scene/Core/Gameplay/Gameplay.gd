@@ -627,14 +627,8 @@ var default_chart: Array = [
 ##       收紧判定"那条路径 (那条路径要是被 tick 的早退拦住, 判定窗口会永久留在收紧状态)
 var default_effects: Array = [
 		{
-			"type": "change",
-			"time": 3000,
-			"changed": [ 2, 3, 4, 1 ],
-			"duration": 4000,
-		},
-		{
 			"type": "heart",
-			"time": 6000,
+			"time": 1000,
 			"changed": [ 1, 3, 2, 4 ],
 			"duration": 24000,
 		}]
@@ -1292,7 +1286,8 @@ func load_list() -> void:
 
 	# 顺手把曲目信息存进 Global
 	# 谱面的 General 只在这里拿得到, 而 Gameplay 场景结束后会被销毁,
-	# 结算画面 (FinishMenu) 只能靠 Global 取标题 / ID
+	# 结算画面 (FinishMenu) 只能靠 Global 取标题 / ID / 曲绘
+	Global.current_song_cover = lpz["cover"]
 	_store_song_general(lpz["chart"].get("General", { }), path)
 	pass
 

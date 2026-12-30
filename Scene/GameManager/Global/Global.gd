@@ -297,6 +297,9 @@ var current_song_index: int = 0
 ## 当前歌曲的稳定 ID (由 Gameplay 从谱面 General 解析后写入)
 var current_song_id: String = ""
 
+## 当前歌曲曲绘 (由 Gameplay 从曲包 cover.png 读出后写入, 供结算画面使用)
+var current_song_cover: Texture2D = null
+
 # 四类判定等级
 ## 和一
 var harmonious: int = 0

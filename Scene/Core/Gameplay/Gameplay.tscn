@@ -140,6 +140,10 @@ show_percentage = false
 
 [node name="HeartLine" parent="UI" unique_id=263587982 instance=ExtResource("8_s1oy8")]
 layout_mode = 1
+anchors_preset = -1
+anchor_bottom = 0.14
+offset_top = 14.0
+grow_vertical = 1
 
 [node name="3DPort" type="TextureRect" parent="UI" unique_id=1108125530]
 layout_mode = 1

@@ -2,9 +2,11 @@
 ##
 ## 负责 chart.lp 的 Effects 段。目前支持两种效果 (参数与校验完全一致):
 ##   change —— 轨道换位: 把整根 Column 沿 x 挪到别的槽位, duration 到期后复原。
-##   heart  —— change 的超集: 换位之外, 还整组收紧判定窗口, 并淡入两样同相位的视觉反馈:
-##             心电图 (HeartLine) 与屏幕边缘的血色光晕 (HeartVignette, 随心跳闪动)。
-##             changed 传恒等排列 (如 [ 1, 2, 3, 4 ]) 就是"只收紧判定 + 这两样视觉, 不换位"。
+##   heart  —— change 的超集: 换位之外, 还整组收紧判定窗口, 并淡入三样同相位的视觉反馈:
+##             顶部手绘心电图 (HeartLine) / 屏幕边缘血色光晕 (HeartVignette) /
+##             3D 演奏区收缩 (HeartPulse)。三样都由玩家打击踩出来: 命中同时触发,
+##             漏键只让心电图回退、光晕收紧, 不触发心跳。
+##             changed 传恒等排列 (如 [ 1, 2, 3, 4 ]) 就是"只收紧判定 + 这三样视觉, 不换位"。
 ##
 ## changed 允许重复 / 留空: 每个槽位写一根轨道号 (changed[槽位] = 轨道号), 重复值取第一次
 ## 出现的位置, 没出现的轨道留在原位 —— 因此可能有两根轨道落在同一槽位 (重叠)。
@@ -30,14 +32,13 @@ class_name EffectManager
 ## INFO: 底子只表示"这个效果正开着"; 打击闪动是叠加在它上面的, 调得接近 1 就看不见闪了
 @export_range(0.0, 1.0, 0.01) var heart_vignette_base: float = 0.3
 
-## 无音符时心电图自动前进的速度 (占整屏/秒)
-@export_range(0.0, 0.2, 0.001) var heart_auto_advance_speed: float = 0.18
-
-## 停手多久后开始自动前进 (秒); 0 = 立即
-@export_range(0.0, 10.0, 0.1) var heart_auto_advance_delay: float = 0.5
-
 ## 动画时长的下限 (秒) —— 防止导出变量被设成 0 导致除零
 const MIN_CHANGE_TIME: float = 0.001
+
+## 光晕底子的呼吸脉动: 周期 (毫秒) 与幅度 (占底子的比例)
+## INFO: 底子不再恒定, 随 master_time 缓慢起伏; 命中的闪动与漏键的收紧叠在它上面
+const VIGNETTE_BREATH_PERIOD_MS: float = 1000.0
+const VIGNETTE_BREATH_DEPTH: float = 0.15
 
 ## 判定"两根轨道重叠"的 x 容差 (槽位间距为 1.0)
 ## INFO: 5% 槽宽 —— 换位动画收敛到 0.2s 附近时两根轨迹的间距已经小于它, 视觉上就是重合了
@@ -84,11 +85,11 @@ var layout_generation: int = 0
 var _heart_line: HeartLine = null
 
 ## 屏幕边缘的血色光晕节点 (Gameplay 注入; 可缺)
-## INFO: 特效期间它只有一层底子 (heart_vignette_base), 闪动由玩家打中音符时踩出来
-##       (见 on_note_hit)
+## INFO: 特效期间它有一层会呼吸的底子 (heart_vignette_base), 命中闪动与漏键收紧
+##       分别由 on_note_hit / on_note_miss 踩出来
 var _heart_vignette: HeartVignette = null
 
-## 心跳颤动节点 (Gameplay 注入; 可缺) —— 触发时让 3D 演奏区向下沉再弹回
+## 心跳收缩节点 (Gameplay 注入; 可缺) —— 触发时让 3D 演奏区收一下
 var _heart_pulse: HeartPulse = null
 
 ## 当前 heart 效果的起止时刻 (毫秒), _heart_end_ms < 0 表示没有 heart 生效
@@ -96,14 +97,8 @@ var _heart_pulse: HeartPulse = null
 var _heart_start_ms: float = -1.0
 var _heart_end_ms: float = -1.0
 
-## heart 当前的整体淡入淡出 (0 ~ 1) —— 命中触发心跳颤动时作为幅度
+## heart 当前的整体淡入淡出 (0 ~ 1) —— 命中触发心跳时作为幅度
 var _heart_fade: float = 0.0
-
-## 距上一次命中/漏键的空闲时间 (毫秒) —— 达到延迟后开始自动推进
-var _heart_idle_ms: float = 0.0
-
-## 上一次 tick 的 master_time (毫秒); < 0 表示还没开始累计
-var _heart_last_tick_ms: float = -1.0
 
 ## 当前效果: 各轨道在触发瞬间的 x (上升段的起点)
 var _from_x: PackedFloat32Array = PackedFloat32Array()
@@ -151,8 +146,6 @@ func reset() -> void:
 	_heart_start_ms = -1.0
 	_heart_end_ms = -1.0
 	_heart_fade = 0.0
-	_heart_idle_ms = 0.0
-	_heart_last_tick_ms = -1.0
 	Global.apply_judge_window(false)
 	if _heart_line:
 		_heart_line.modulate.a = 0.0
@@ -187,43 +180,37 @@ func tick(master_time: float) -> void:
 
 	if _heart_end_ms >= 0.0:
 		_apply_heart(master_time)
-		# _apply_heart 到期时可能已经调用 _finish_heart(), 结束后不要再自动推进
-		if _heart_end_ms >= 0.0:
-			_update_heart_auto_advance(master_time)
-			pass
 		pass
 	pass
 
 
-## 玩家打中一个音符: 心电图往前画一段, 同时让演奏区向下颤一下
+## 玩家打中一个音符: 一次统一的心搏事件 —— 心电图画一个心搏、光晕内缘闪一下、
+## 3D 演奏区收一下
 ## INFO: 只在 heart 特效期间起作用 —— 特效没开时这里直接返回, 所以打击路径可以无脑调它。
 ##       强度按判定等级给 (与轨道闪光同一张表), "丢失"档是 0, 双重保证 miss 什么都不触发
-## @param strength: 闪动强度 (0 ~ 1)
+## @param strength: 心搏强度 (0 ~ 1)
 func on_note_hit(strength: float = 1.0) -> void:
 	if strength <= 0.0 or _heart_start_ms < 0.0:
 		# 判定为"丢失"的打击不算打中; 或者当前不在 heart 特效期间
 		return
 
-	# 有真实命中: 重新开始空闲计时, 自动步进只填充停手后的空档
-	_heart_idle_ms = 0.0
-
 	if _heart_vignette:
-		# _heart_vignette.flash_once(strength)
+		_heart_vignette.flash_once(strength)
 		pass
 
 	if _heart_line:
-		# 心电图不按判定等级区分 —— 打中了就往前画一段
-		_heart_line.advance()
+		# 每次命中正好画一个完整心搏 (尖峰必定出现); 强度只影响笔尖墨点
+		_heart_line.advance(strength)
 		pass
 
-	# 心跳与心电图同一条逻辑: 打中了才跳; 幅度吃 heart 的整体 fade
+	# 心跳与心电图同一条逻辑: 打中了才跳; 幅度吃判定强度 × heart 的整体 fade
 	if _heart_pulse:
-		_heart_pulse.beat_once(_heart_fade)
+		_heart_pulse.kick(strength * _heart_fade)
 		pass
 	pass
 
 
-## 玩家漏掉一个音符: 心电图往回退半步, 屏幕边缘那层血色底子暗一下
+## 玩家漏掉一个音符: 心电图往回退半个心搏, 屏幕边缘收紧并压暗一下
 ## INFO: 与 on_note_hit 相对 (命中推进, 漏键倒退), 同样只在 heart 特效期间起作用。
 ##       注意长键"按了一半松手"的尾判丢失**不走这里** —— 那一条长键的头部已经推进过了,
 ##       一条长键的净收益仍是 +1
@@ -232,15 +219,12 @@ func on_note_miss() -> void:
 		# 当前不在 heart 特效期间
 		return
 
-	# 漏键也重新开始空闲计时, 让这次后退完整显示出来
-	_heart_idle_ms = 0.0
-
 	if _heart_line:
 		_heart_line.rewind()
 		pass
 
 	if _heart_vignette:
-		_heart_vignette.dim_once()
+		_heart_vignette.strain_once()
 		pass
 	pass
 
@@ -401,8 +385,6 @@ func _start_heart(start: float, duration: float) -> void:
 	# 结束时刻与换位一致: 复原 ramp 的时长也算在持续时间内
 	_heart_end_ms = start + duration + _change_time_ms()
 	_heart_fade = 0.0
-	_heart_idle_ms = 0.0
-	_heart_last_tick_ms = -1.0
 	Global.apply_judge_window(true)
 	if _heart_line:
 		_heart_line.set_beat(true)
@@ -414,8 +396,8 @@ func _start_heart(start: float, duration: float) -> void:
 
 
 ## 每帧推进 heart: 心电图 / 血色光晕按与换位同款的一对 ramp 淡入淡出, 到期收尾
-## INFO: 心跳颤动不在这里推进 —— 它由 on_note_hit 触发, 这里只把当前的 fade 记下来
-##       当作下一次跳动的幅度
+## INFO: 心跳不在这里推进 —— 它由 on_note_hit 触发, 这里只把当前的 fade 记下来
+##       当作下一次心跳的幅度
 func _apply_heart(master_time: float) -> void:
 	if master_time >= _heart_end_ms:
 		_finish_heart()
@@ -432,48 +414,20 @@ func _apply_heart(master_time: float) -> void:
 		_heart_line.modulate.a = fade
 		pass
 
-	# 光晕平时只留一层底子, 闪动由玩家打中音符时踩出来 (见 on_note_hit)
+	# 光晕底子随心跳缓慢呼吸; 命中闪动与漏键收紧叠在它上面 (见 on_note_hit / on_note_miss)
 	if _heart_vignette:
-		_heart_vignette.set_intensity(fade * heart_vignette_base)
+		var breath: float = 1.0 + VIGNETTE_BREATH_DEPTH * sin(TAU * master_time / VIGNETTE_BREATH_PERIOD_MS)
+		_heart_vignette.set_intensity(clampf(fade * heart_vignette_base * breath, 0.0, 1.0))
 		pass
 	pass
 
 
-## 无音符时平滑推进心电图: 每帧只前进一小段
-## INFO: 只在 tick() 被调用时累计 —— 暂停 / 继续倒计时期间 Gameplay 不会调 tick,
-##       所以自动前进会跟心电图一起冻结
-func _update_heart_auto_advance(master_time: float) -> void:
-	if _heart_line == null:
-		return
-	if heart_auto_advance_speed <= 0.0:
-		return
-
-	if _heart_last_tick_ms < 0.0 or master_time < _heart_last_tick_ms:
-		_heart_last_tick_ms = master_time
-		_heart_idle_ms = 0.0
-		return
-
-	# 时间步长夹一下: 卡顿 / 加载造成的大跳不应该让笔尖瞬移
-	var dt_ms: float = minf(master_time - _heart_last_tick_ms, 100.0)
-	_heart_last_tick_ms = master_time
-
-	var delay_ms: float = heart_auto_advance_delay * 1000.0
-	_heart_idle_ms = minf(_heart_idle_ms + dt_ms, delay_ms)
-	if _heart_idle_ms < delay_ms:
-		return
-
-	_heart_line.advance_auto(heart_auto_advance_speed * dt_ms / 1000.0)
-	pass
-
-
 ## 结束 heart: 恢复常规判定窗口 + 收起心电图
-## INFO: 心电图置 false 后不会立刻消失 —— 它会画完当前这一趟再清空 (见 HeartLine)
+## INFO: 心电图置 false 后不会立刻消失 —— 整体由 modulate.a 淡出 (见 HeartLine)
 func _finish_heart() -> void:
 	_heart_start_ms = -1.0
 	_heart_end_ms = -1.0
 	_heart_fade = 0.0
-	_heart_idle_ms = 0.0
-	_heart_last_tick_ms = -1.0
 	Global.apply_judge_window(false)
 	if _heart_line:
 		_heart_line.modulate.a = 0.0

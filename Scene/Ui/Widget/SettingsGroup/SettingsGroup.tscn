@@ -1,10 +1,7 @@
 [gd_scene format=3 uid="uid://b1p1t8lxckh4e"]
 
 [ext_resource type="Script" uid="uid://585pvauog3j1" path="res://Scene/Ui/Widget/SettingsGroup/SettingsGroup.gd" id="1_66j5d"]
-
-[sub_resource type="StyleBoxLine" id="StyleBoxLine_rt3um"]
-color = Color(0.25882354, 0.25882354, 0.25882354, 0.78431374)
-thickness = 2
+[ext_resource type="PackedScene" path="res://Scene/Ui/Widget/PencilLine/PencilLine.tscn" id="2_pencil"]
 
 [node name="SettingsGroup" type="VBoxContainer" unique_id=486346425]
 anchors_preset = 15
@@ -14,9 +11,10 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_66j5d")
 
-[node name="HSeparator" type="HSeparator" parent="." unique_id=1580772650]
+[node name="HSeparator" parent="." unique_id=1580772650 instance=ExtResource("2_pencil")]
 layout_mode = 2
-theme_override_styles/separator = SubResource("StyleBoxLine_rt3um")
+line_color = Color(0.8, 0.749, 0.678, 0.55)
+noise_seed = 5.1
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=1470491737]
 layout_mode = 2
